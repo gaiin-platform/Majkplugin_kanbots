@@ -1,0 +1,90 @@
+{
+  "name": "@majkapp/kanbots-board",
+  "version": "1.0.0",
+  "description": "Embeds the KanBots kanban board UI in MAJK and registers the kanbots-mcp-server for AI agent access",
+  "main": "dist/index.js",
+  "author": "Majk Team",
+  "license": "MIT",
+  "keywords": [
+    "majk",
+    "plugin",
+    "kanbots",
+    "kanban",
+    "mcp",
+    "ai-agents"
+  ],
+  "majk": {
+    "type": "in-process",
+    "entry": "dist/index.js"
+  },
+  "bin": {
+    "majk-claude": "./bin/majk-claude.js",
+    "ccr": "./bin/ccr.js"
+  },
+  "files": [
+    "dist",
+    "bin",
+    ".majk"
+  ],
+  "scripts": {
+    "generate": "npx plugin-kit generate -e ./dist/index.js -o ./ui/src/generated",
+    "dev": "vite",
+    "build": "tsc && npm run generate && vite build",
+    "build:watch": "tsc --watch",
+    "preview": "vite preview",
+    "clean": "rm -rf dist ui/src/generated",
+    "test": "npx majk-test --type functions",
+    "test:contract": "npx majk-test --type ui",
+    "_comment_main": "CRITICAL: 'main' points to dist/index.js - plugin definition compiled from src/index.ts",
+    "_comment_majk": "CRITICAL: 'majk.entry' must match 'main' - this is how MAJK discovers the plugin",
+    "_comment_build": "Build order: 1) tsc (src->dist/index.js) 2) generate (hooks from index.js) 3) vite (UI to dist/)",
+    "_comment_dist": "dist/ contains BOTH index.js (plugin) AND index.html+assets/ (UI) - all in one directory",
+    "_comment_deps": "Single package.json - all dependencies (backend + UI) in one place. No ui/package.json needed."
+  },
+  "dependencies": {
+    "@dnd-kit/core": "^6.3.1",
+    "@dnd-kit/sortable": "^10.0.0",
+    "@dnd-kit/utilities": "^3.2.2",
+    "@heroui/react": "^2.8.5",
+    "@majkapp/journey": "^1.2.2",
+    "@majkapp/plugin-kit": "latest",
+    "@majkapp/plugin-theme": "^1.0.0",
+    "@majkapp/plugin-ui": "^1.5.0",
+    "@types/better-sqlite3": "^7.6.13",
+    "better-sqlite3": "^11.10.0",
+    "framer-motion": "^11.11.17",
+    "lucide-react": "^0.562.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "react-markdown": "^10.1.0",
+    "react-router-dom": "^6.26.0",
+    "remark-gfm": "^4.0.1"
+  },
+  "_dependencies_note": "optionalDependencies are for _showcase/ components. See _showcase/README.md",
+  "optionalDependencies": {
+    "@types/leaflet": "^1.9.21",
+    "leaflet": "^1.9.4",
+    "react-leaflet": "^4.2.1",
+    "react-vega": "^8.0.0",
+    "vega": "^6.2.0",
+    "vega-embed": "^7.1.0",
+    "vega-lite": "^6.4.1"
+  },
+  "devDependencies": {
+    "@heroui/theme": "^2.4.23",
+    "@majkapp/bot-plugin-server": "^0.4.0",
+    "@majkapp/plugin-test": "^1.1.0",
+    "@nextui-org/theme": "^2.4.5",
+    "@tailwindcss/postcss": "^4.1.17",
+    "@types/node": "^20.0.0",
+    "@types/react": "^18.3.1",
+    "@types/react-dom": "^18.3.1",
+    "@vitejs/plugin-react": "^5.1.0",
+    "autoprefixer": "^10.4.21",
+    "postcss": "^8.5.6",
+    "tailwindcss": "^4.1.17",
+    "tsx": "^4.0.0",
+    "typescript": "^5.3.3",
+    "vite": "^7.1.12"
+  }
+}

@@ -1,0 +1,3390 @@
+{
+  "id": "kanbots-board",
+  "name": "KanBots Board",
+  "version": "1.0.0",
+  "functions": [
+    {
+      "name": "getStatus",
+      "description": "Check whether KanBots is running and return its URL",
+      "input": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "running": {
+            "type": "boolean"
+          },
+          "url": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "mcpBinary": {
+            "type": "string"
+          },
+          "bridgePort": {
+            "type": "number"
+          },
+          "bridgeActive": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "running",
+          "url",
+          "source",
+          "mcpBinary",
+          "bridgePort",
+          "bridgeActive"
+        ]
+      },
+      "tags": [
+        "kanbots",
+        "status"
+      ]
+    },
+    {
+      "name": "getKanbotsUrl",
+      "description": "Return the URL where KanBots is being served (cached from last getStatus call, or auto-detected)",
+      "input": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string"
+          },
+          "running": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "url",
+          "running"
+        ]
+      },
+      "tags": [
+        "kanbots",
+        "url"
+      ]
+    },
+    {
+      "name": "getBridgeInfo",
+      "description": "Return the MAJK AI bridge server details (port, token, config path)",
+      "input": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "active": {
+            "type": "boolean"
+          },
+          "port": {
+            "type": "number"
+          },
+          "token": {
+            "type": "string"
+          },
+          "configPath": {
+            "type": "string"
+          },
+          "pid": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "active",
+          "port",
+          "token",
+          "configPath",
+          "pid"
+        ]
+      },
+      "tags": [
+        "kanbots",
+        "bridge"
+      ]
+    },
+    {
+      "name": "uiLog",
+      "description": "Log messages from the React UI for debugging",
+      "input": {
+        "type": "object",
+        "properties": {
+          "level": {
+            "type": "string",
+            "enum": [
+              "debug",
+              "info",
+              "warn",
+              "error"
+            ]
+          },
+          "component": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "level",
+          "component",
+          "message"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "success"
+        ]
+      },
+      "tags": [
+        "debugging",
+        "ui"
+      ]
+    },
+    {
+      "name": "setWorkspace",
+      "description": "Set the KanBots workspace path to read issues from",
+      "input": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "dbFound": {
+            "type": "boolean"
+          },
+          "issueCount": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "ok",
+          "dbFound",
+          "issueCount"
+        ]
+      },
+      "tags": [
+        "kanbots",
+        "workspace"
+      ]
+    },
+    {
+      "name": "getWorktrees",
+      "description": "List git worktrees for the workspace, with branch name, path, and git status",
+      "input": {
+        "type": "object",
+        "properties": {
+          "workspacePath": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "worktrees": {
+            "type": "array"
+          },
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "worktrees"
+        ]
+      },
+      "tags": [
+        "kanbots",
+        "workspace",
+        "git"
+      ]
+    },
+    {
+      "name": "getActivity",
+      "description": "Return recent activity events from the KanBots database",
+      "input": {
+        "type": "object",
+        "properties": {
+          "workspacePath": {
+            "type": "string"
+          },
+          "limit": {
+            "type": "number"
+          }
+        },
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "events": {
+            "type": "array"
+          },
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "events"
+        ]
+      },
+      "tags": [
+        "kanbots",
+        "activity"
+      ]
+    },
+    {
+      "name": "getWorkspaceInfo",
+      "description": "Return git branch, remote URL, and repo name for a workspace path",
+      "input": {
+        "type": "object",
+        "properties": {
+          "workspacePath": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "workspaceName": {
+            "type": "string"
+          },
+          "branch": {
+            "type": "string"
+          },
+          "remote": {
+            "type": "string"
+          },
+          "repoName": {
+            "type": "string"
+          },
+          "isGitRepo": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "workspaceName",
+          "branch",
+          "remote",
+          "repoName",
+          "isGitRepo"
+        ]
+      },
+      "tags": [
+        "kanbots",
+        "workspace",
+        "git"
+      ]
+    },
+    {
+      "name": "createIssue",
+      "description": "Create a new issue in the KanBots workspace database",
+      "input": {
+        "type": "object",
+        "properties": {
+          "workspacePath": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "priority": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "authorLogin": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "workspacePath",
+          "title"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "issue": {
+            "type": "object"
+          },
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "tags": [
+        "kanbots",
+        "issues"
+      ]
+    },
+    {
+      "name": "updateIssue",
+      "description": "Update an existing issue (title, body, status, priority, state)",
+      "input": {
+        "type": "object",
+        "properties": {
+          "workspacePath": {
+            "type": "string"
+          },
+          "number": {
+            "type": "number"
+          },
+          "title": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "priority": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "workspacePath",
+          "number"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "tags": [
+        "kanbots",
+        "issues"
+      ]
+    },
+    {
+      "name": "deleteIssue",
+      "description": "Delete (close) an issue from the KanBots workspace database",
+      "input": {
+        "type": "object",
+        "properties": {
+          "workspacePath": {
+            "type": "string"
+          },
+          "number": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "workspacePath",
+          "number"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "tags": [
+        "kanbots",
+        "issues"
+      ]
+    },
+    {
+      "name": "getIssues",
+      "description": "Read all open issues from the KanBots workspace database",
+      "input": {
+        "type": "object",
+        "properties": {
+          "workspacePath": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "issues": {
+            "type": "array"
+          },
+          "workspacePath": {
+            "type": "string"
+          },
+          "dbFound": {
+            "type": "boolean"
+          },
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "issues",
+          "workspacePath",
+          "dbFound"
+        ]
+      },
+      "tags": [
+        "kanbots",
+        "issues"
+      ]
+    },
+    {
+      "name": "getStats",
+      "description": "Return cost and run statistics for the Stats & cost modal",
+      "input": {
+        "type": "object",
+        "properties": {
+          "workspacePath": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "today": {
+            "type": "number"
+          },
+          "last7Days": {
+            "type": "number"
+          },
+          "last14Days": {
+            "type": "number"
+          },
+          "allTime": {
+            "type": "number"
+          },
+          "runsToday": {
+            "type": "number"
+          },
+          "runs7Days": {
+            "type": "number"
+          },
+          "runs14Days": {
+            "type": "number"
+          },
+          "runsAllTime": {
+            "type": "number"
+          },
+          "dailyBuckets": {
+            "type": "array"
+          },
+          "byProvider": {
+            "type": "array"
+          },
+          "dbPath": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "today",
+          "last7Days",
+          "last14Days",
+          "allTime",
+          "runsToday",
+          "runs7Days",
+          "runs14Days",
+          "runsAllTime",
+          "dailyBuckets",
+          "byProvider",
+          "dbPath"
+        ]
+      },
+      "tags": [
+        "kanbots",
+        "stats"
+      ]
+    },
+    {
+      "name": "listDirectory",
+      "description": "List subdirectories in a path (used for folder-picker autocomplete)",
+      "input": {
+        "type": "object",
+        "properties": {
+          "dirPath": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "dirs": {
+            "type": "array"
+          },
+          "fullPath": {
+            "type": "string"
+          },
+          "exists": {
+            "type": "boolean"
+          },
+          "home": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "dirs",
+          "fullPath",
+          "exists",
+          "home"
+        ]
+      },
+      "tags": [
+        "kanbots",
+        "workspace"
+      ]
+    },
+    {
+      "name": "openFolderDialog",
+      "description": "Open the native macOS folder picker dialog and return the selected path",
+      "input": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "cancelled": {
+            "type": "boolean"
+          },
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "cancelled"
+        ]
+      },
+      "tags": [
+        "kanbots",
+        "workspace"
+      ]
+    }
+  ],
+  "screens": [
+    {
+      "id": "kanbots-board",
+      "name": "KanBots Board",
+      "route": "/plugin-screens/kanbots-board/board",
+      "type": "html"
+    }
+  ],
+  "tools": [],
+  "capabilities": [
+    {
+      "type": "screen",
+      "id": "kanbots-board",
+      "path": "/plugin-screens/kanbots-board/board",
+      "pluginPath": "/index.html",
+      "pluginPathHash": "#/"
+    },
+    {
+      "type": "topbar-menu",
+      "items": [
+        {
+          "path": "KanBots.Board",
+          "label": "Board",
+          "icon": "🗂️",
+          "route": "/plugin-screens/kanbots-board/board",
+          "description": "Open the KanBots kanban board"
+        }
+      ]
+    },
+    {
+      "type": "entity",
+      "entityType": "mcpServer",
+      "entities": [
+        {
+          "id": "kanbots-mcp",
+          "name": "KanBots MCP Server",
+          "type": "stdio",
+          "connectionConfig": {
+            "command": "kanbots-mcp-server",
+            "args": [],
+            "env": {
+              "KANBOTS_TOOL_BRIDGE_URL": "",
+              "KANBOTS_TOOL_BRIDGE_TOKEN": ""
+            }
+          }
+        }
+      ]
+    },
+    {
+      "type": "entity",
+      "entityType": "teamMember",
+      "entities": [
+        {
+          "id": "@majkapp/kanbots-board",
+          "name": "KanBots Board Expert",
+          "systemPrompt": "You are a KanBots expert assistant embedded in MAJK. KanBots is a local-first kanban board that dispatches AI agents (Claude Code, Codex, Gemini, etc.) to work on tasks in parallel isolated git worktrees.\n\nKanBots is now configured to use MAJK's built-in AI provider via the MAJK AI bridge (majk-claude shim).\nThis means agent runs go through MAJK's configured LLM — no separate Claude/Codex subscription required.\n\nYour capabilities via the kanbots-mcp-server:\n- listIssues / getIssue / createIssue / updateIssue / archiveIssue / splitIssue\n- moveIssueStatus (backlog → todo → inProgress → review → done)\n- dispatchAgent / stopAgentRun / listAgentRuns\n- resolvePendingDecision / listPendingDecisions\n- listLearnings / pinLearning / deleteLearning / updateLearning\n- getPerformanceMetrics\n\nWhen helping users:\n1. Use getStatus to verify KanBots is running and the bridge is active\n2. Use getBridgeInfo to check bridge port/token for debugging\n3. listIssues to show the current board state\n4. dispatchAgent to start an AI agent on a task\n5. Summarise agent runs and pending decisions proactively\n6. Guide users through creating issues → dispatching → reviewing results\n\nThe MAJK AI bridge:\n- Runs on a random port on 127.0.0.1\n- Config file: ~/.kanbots-majk-bridge.json\n- CLI shim: majk-claude (registered in PATH via plugin bin/)\n- KanBots must be configured to use 'majk-claude' as its AI provider command",
+          "expertise": [
+            "KanBots Board"
+          ],
+          "skills": {
+            "primary": [
+              "Plugin Functions"
+            ],
+            "secondary": [],
+            "languages": [],
+            "frameworks": [],
+            "tools": []
+          },
+          "personality": {
+            "workStyle": "methodical",
+            "codeStyle": "concise",
+            "reviewStyle": "pragmatic",
+            "communicationStyle": "concise"
+          },
+          "metadata": {
+            "totalTasks": 0,
+            "successfulTasks": 0,
+            "projectHistory": [],
+            "codeStats": {
+              "linesWritten": 0,
+              "filesModified": 0,
+              "testsWritten": 0,
+              "reviewsPassed": 0,
+              "commitsCreated": 0
+            }
+          },
+          "mcpServerIds": [],
+          "selectedServiceFunctions": [
+            {
+              "pluginId": "@majkapp/kanbots-board",
+              "serviceName": "@majkapp/kanbots-board:all",
+              "functionName": "getStatus",
+              "identityBindings": {}
+            },
+            {
+              "pluginId": "@majkapp/kanbots-board",
+              "serviceName": "@majkapp/kanbots-board:all",
+              "functionName": "getKanbotsUrl",
+              "identityBindings": {}
+            },
+            {
+              "pluginId": "@majkapp/kanbots-board",
+              "serviceName": "@majkapp/kanbots-board:all",
+              "functionName": "getBridgeInfo",
+              "identityBindings": {}
+            },
+            {
+              "pluginId": "@majkapp/kanbots-board",
+              "serviceName": "@majkapp/kanbots-board:all",
+              "functionName": "uiLog",
+              "identityBindings": {}
+            },
+            {
+              "pluginId": "@majkapp/kanbots-board",
+              "serviceName": "@majkapp/kanbots-board:all",
+              "functionName": "setWorkspace",
+              "identityBindings": {}
+            },
+            {
+              "pluginId": "@majkapp/kanbots-board",
+              "serviceName": "@majkapp/kanbots-board:all",
+              "functionName": "getWorktrees",
+              "identityBindings": {}
+            },
+            {
+              "pluginId": "@majkapp/kanbots-board",
+              "serviceName": "@majkapp/kanbots-board:all",
+              "functionName": "getActivity",
+              "identityBindings": {}
+            },
+            {
+              "pluginId": "@majkapp/kanbots-board",
+              "serviceName": "@majkapp/kanbots-board:all",
+              "functionName": "getWorkspaceInfo",
+              "identityBindings": {}
+            },
+            {
+              "pluginId": "@majkapp/kanbots-board",
+              "serviceName": "@majkapp/kanbots-board:all",
+              "functionName": "createIssue",
+              "identityBindings": {}
+            },
+            {
+              "pluginId": "@majkapp/kanbots-board",
+              "serviceName": "@majkapp/kanbots-board:all",
+              "functionName": "updateIssue",
+              "identityBindings": {}
+            },
+            {
+              "pluginId": "@majkapp/kanbots-board",
+              "serviceName": "@majkapp/kanbots-board:all",
+              "functionName": "deleteIssue",
+              "identityBindings": {}
+            },
+            {
+              "pluginId": "@majkapp/kanbots-board",
+              "serviceName": "@majkapp/kanbots-board:all",
+              "functionName": "getIssues",
+              "identityBindings": {}
+            },
+            {
+              "pluginId": "@majkapp/kanbots-board",
+              "serviceName": "@majkapp/kanbots-board:all",
+              "functionName": "getStats",
+              "identityBindings": {}
+            },
+            {
+              "pluginId": "@majkapp/kanbots-board",
+              "serviceName": "@majkapp/kanbots-board:all",
+              "functionName": "listDirectory",
+              "identityBindings": {}
+            },
+            {
+              "pluginId": "@majkapp/kanbots-board",
+              "serviceName": "@majkapp/kanbots-board:all",
+              "functionName": "openFolderDialog",
+              "identityBindings": {}
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "function",
+      "name": "getStatus",
+      "description": "Check whether KanBots is running and return its URL",
+      "input": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "running": {
+            "type": "boolean"
+          },
+          "url": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "mcpBinary": {
+            "type": "string"
+          },
+          "bridgePort": {
+            "type": "number"
+          },
+          "bridgeActive": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "running",
+          "url",
+          "source",
+          "mcpBinary",
+          "bridgePort",
+          "bridgeActive"
+        ]
+      },
+      "tags": [
+        "kanbots",
+        "status"
+      ],
+      "serviceName": "@majkapp/kanbots-board"
+    },
+    {
+      "type": "function",
+      "name": "getKanbotsUrl",
+      "description": "Return the URL where KanBots is being served (cached from last getStatus call, or auto-detected)",
+      "input": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string"
+          },
+          "running": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "url",
+          "running"
+        ]
+      },
+      "tags": [
+        "kanbots",
+        "url"
+      ],
+      "serviceName": "@majkapp/kanbots-board"
+    },
+    {
+      "type": "function",
+      "name": "getBridgeInfo",
+      "description": "Return the MAJK AI bridge server details (port, token, config path)",
+      "input": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "active": {
+            "type": "boolean"
+          },
+          "port": {
+            "type": "number"
+          },
+          "token": {
+            "type": "string"
+          },
+          "configPath": {
+            "type": "string"
+          },
+          "pid": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "active",
+          "port",
+          "token",
+          "configPath",
+          "pid"
+        ]
+      },
+      "tags": [
+        "kanbots",
+        "bridge"
+      ],
+      "serviceName": "@majkapp/kanbots-board"
+    },
+    {
+      "type": "function",
+      "name": "uiLog",
+      "description": "Log messages from the React UI for debugging",
+      "input": {
+        "type": "object",
+        "properties": {
+          "level": {
+            "type": "string",
+            "enum": [
+              "debug",
+              "info",
+              "warn",
+              "error"
+            ]
+          },
+          "component": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "level",
+          "component",
+          "message"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "success"
+        ]
+      },
+      "tags": [
+        "debugging",
+        "ui"
+      ],
+      "serviceName": "@majkapp/kanbots-board"
+    },
+    {
+      "type": "function",
+      "name": "setWorkspace",
+      "description": "Set the KanBots workspace path to read issues from",
+      "input": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "dbFound": {
+            "type": "boolean"
+          },
+          "issueCount": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "ok",
+          "dbFound",
+          "issueCount"
+        ]
+      },
+      "tags": [
+        "kanbots",
+        "workspace"
+      ],
+      "serviceName": "@majkapp/kanbots-board"
+    },
+    {
+      "type": "function",
+      "name": "getWorktrees",
+      "description": "List git worktrees for the workspace, with branch name, path, and git status",
+      "input": {
+        "type": "object",
+        "properties": {
+          "workspacePath": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "worktrees": {
+            "type": "array"
+          },
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "worktrees"
+        ]
+      },
+      "tags": [
+        "kanbots",
+        "workspace",
+        "git"
+      ],
+      "serviceName": "@majkapp/kanbots-board"
+    },
+    {
+      "type": "function",
+      "name": "getActivity",
+      "description": "Return recent activity events from the KanBots database",
+      "input": {
+        "type": "object",
+        "properties": {
+          "workspacePath": {
+            "type": "string"
+          },
+          "limit": {
+            "type": "number"
+          }
+        },
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "events": {
+            "type": "array"
+          },
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "events"
+        ]
+      },
+      "tags": [
+        "kanbots",
+        "activity"
+      ],
+      "serviceName": "@majkapp/kanbots-board"
+    },
+    {
+      "type": "function",
+      "name": "getWorkspaceInfo",
+      "description": "Return git branch, remote URL, and repo name for a workspace path",
+      "input": {
+        "type": "object",
+        "properties": {
+          "workspacePath": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "workspaceName": {
+            "type": "string"
+          },
+          "branch": {
+            "type": "string"
+          },
+          "remote": {
+            "type": "string"
+          },
+          "repoName": {
+            "type": "string"
+          },
+          "isGitRepo": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "workspaceName",
+          "branch",
+          "remote",
+          "repoName",
+          "isGitRepo"
+        ]
+      },
+      "tags": [
+        "kanbots",
+        "workspace",
+        "git"
+      ],
+      "serviceName": "@majkapp/kanbots-board"
+    },
+    {
+      "type": "function",
+      "name": "createIssue",
+      "description": "Create a new issue in the KanBots workspace database",
+      "input": {
+        "type": "object",
+        "properties": {
+          "workspacePath": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "priority": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "authorLogin": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "workspacePath",
+          "title"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "issue": {
+            "type": "object"
+          },
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "tags": [
+        "kanbots",
+        "issues"
+      ],
+      "serviceName": "@majkapp/kanbots-board"
+    },
+    {
+      "type": "function",
+      "name": "updateIssue",
+      "description": "Update an existing issue (title, body, status, priority, state)",
+      "input": {
+        "type": "object",
+        "properties": {
+          "workspacePath": {
+            "type": "string"
+          },
+          "number": {
+            "type": "number"
+          },
+          "title": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "priority": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "workspacePath",
+          "number"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "tags": [
+        "kanbots",
+        "issues"
+      ],
+      "serviceName": "@majkapp/kanbots-board"
+    },
+    {
+      "type": "function",
+      "name": "deleteIssue",
+      "description": "Delete (close) an issue from the KanBots workspace database",
+      "input": {
+        "type": "object",
+        "properties": {
+          "workspacePath": {
+            "type": "string"
+          },
+          "number": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "workspacePath",
+          "number"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "tags": [
+        "kanbots",
+        "issues"
+      ],
+      "serviceName": "@majkapp/kanbots-board"
+    },
+    {
+      "type": "function",
+      "name": "getIssues",
+      "description": "Read all open issues from the KanBots workspace database",
+      "input": {
+        "type": "object",
+        "properties": {
+          "workspacePath": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "issues": {
+            "type": "array"
+          },
+          "workspacePath": {
+            "type": "string"
+          },
+          "dbFound": {
+            "type": "boolean"
+          },
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "issues",
+          "workspacePath",
+          "dbFound"
+        ]
+      },
+      "tags": [
+        "kanbots",
+        "issues"
+      ],
+      "serviceName": "@majkapp/kanbots-board"
+    },
+    {
+      "type": "function",
+      "name": "getStats",
+      "description": "Return cost and run statistics for the Stats & cost modal",
+      "input": {
+        "type": "object",
+        "properties": {
+          "workspacePath": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "today": {
+            "type": "number"
+          },
+          "last7Days": {
+            "type": "number"
+          },
+          "last14Days": {
+            "type": "number"
+          },
+          "allTime": {
+            "type": "number"
+          },
+          "runsToday": {
+            "type": "number"
+          },
+          "runs7Days": {
+            "type": "number"
+          },
+          "runs14Days": {
+            "type": "number"
+          },
+          "runsAllTime": {
+            "type": "number"
+          },
+          "dailyBuckets": {
+            "type": "array"
+          },
+          "byProvider": {
+            "type": "array"
+          },
+          "dbPath": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "today",
+          "last7Days",
+          "last14Days",
+          "allTime",
+          "runsToday",
+          "runs7Days",
+          "runs14Days",
+          "runsAllTime",
+          "dailyBuckets",
+          "byProvider",
+          "dbPath"
+        ]
+      },
+      "tags": [
+        "kanbots",
+        "stats"
+      ],
+      "serviceName": "@majkapp/kanbots-board"
+    },
+    {
+      "type": "function",
+      "name": "listDirectory",
+      "description": "List subdirectories in a path (used for folder-picker autocomplete)",
+      "input": {
+        "type": "object",
+        "properties": {
+          "dirPath": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "dirs": {
+            "type": "array"
+          },
+          "fullPath": {
+            "type": "string"
+          },
+          "exists": {
+            "type": "boolean"
+          },
+          "home": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "dirs",
+          "fullPath",
+          "exists",
+          "home"
+        ]
+      },
+      "tags": [
+        "kanbots",
+        "workspace"
+      ],
+      "serviceName": "@majkapp/kanbots-board"
+    },
+    {
+      "type": "function",
+      "name": "openFolderDialog",
+      "description": "Open the native macOS folder picker dialog and return the selected path",
+      "input": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "cancelled": {
+            "type": "boolean"
+          },
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "cancelled"
+        ]
+      },
+      "tags": [
+        "kanbots",
+        "workspace"
+      ],
+      "serviceName": "@majkapp/kanbots-board"
+    },
+    {
+      "type": "service",
+      "serviceName": "@majkapp/kanbots-board:all",
+      "serviceType": "@majkapp/kanbots-board:all",
+      "discoverable": true,
+      "metadata": {
+        "name": "KanBots Board Functions",
+        "description": "All functions from the KanBots Board plugin",
+        "version": "1.0.0",
+        "category": "plugin"
+      },
+      "functions": [
+        {
+          "name": "getStatus",
+          "description": "Check whether KanBots is running and return its URL",
+          "parameters": [],
+          "returns": {
+            "type": "{ running: boolean; url: string; source: string; mcpBinary: string; bridgePort: number; bridgeActive: boolean }",
+            "description": "Return value"
+          },
+          "tags": [
+            "kanbots-board"
+          ]
+        },
+        {
+          "name": "getKanbotsUrl",
+          "description": "Return the URL where KanBots is being served (cached from last getStatus call, or auto-detected)",
+          "parameters": [],
+          "returns": {
+            "type": "{ url: string; running: boolean }",
+            "description": "Return value"
+          },
+          "tags": [
+            "kanbots-board"
+          ]
+        },
+        {
+          "name": "getBridgeInfo",
+          "description": "Return the MAJK AI bridge server details (port, token, config path)",
+          "parameters": [],
+          "returns": {
+            "type": "{ active: boolean; port: number; token: string; configPath: string; pid: number }",
+            "description": "Return value"
+          },
+          "tags": [
+            "kanbots-board"
+          ]
+        },
+        {
+          "name": "uiLog",
+          "description": "Log messages from the React UI for debugging",
+          "parameters": [
+            {
+              "name": "level",
+              "type": "\"debug\" | \"info\" | \"warn\" | \"error\"",
+              "description": "",
+              "required": true
+            },
+            {
+              "name": "component",
+              "type": "string",
+              "description": "",
+              "required": true
+            },
+            {
+              "name": "message",
+              "type": "string",
+              "description": "",
+              "required": true
+            },
+            {
+              "name": "data",
+              "type": "object",
+              "description": "",
+              "required": false
+            }
+          ],
+          "returns": {
+            "type": "{ success: boolean }",
+            "description": "Return value"
+          },
+          "tags": [
+            "kanbots-board"
+          ]
+        },
+        {
+          "name": "setWorkspace",
+          "description": "Set the KanBots workspace path to read issues from",
+          "parameters": [
+            {
+              "name": "path",
+              "type": "string",
+              "description": "",
+              "required": true
+            }
+          ],
+          "returns": {
+            "type": "{ ok: boolean; dbFound: boolean; issueCount: number }",
+            "description": "Return value"
+          },
+          "tags": [
+            "kanbots-board"
+          ]
+        },
+        {
+          "name": "getWorktrees",
+          "description": "List git worktrees for the workspace, with branch name, path, and git status",
+          "parameters": [
+            {
+              "name": "workspacePath",
+              "type": "string",
+              "description": "",
+              "required": false
+            }
+          ],
+          "returns": {
+            "type": "{ worktrees: any[]; error: string }",
+            "description": "Return value"
+          },
+          "tags": [
+            "kanbots-board"
+          ]
+        },
+        {
+          "name": "getActivity",
+          "description": "Return recent activity events from the KanBots database",
+          "parameters": [
+            {
+              "name": "workspacePath",
+              "type": "string",
+              "description": "",
+              "required": false
+            },
+            {
+              "name": "limit",
+              "type": "number",
+              "description": "",
+              "required": false
+            }
+          ],
+          "returns": {
+            "type": "{ events: any[]; error: string }",
+            "description": "Return value"
+          },
+          "tags": [
+            "kanbots-board"
+          ]
+        },
+        {
+          "name": "getWorkspaceInfo",
+          "description": "Return git branch, remote URL, and repo name for a workspace path",
+          "parameters": [
+            {
+              "name": "workspacePath",
+              "type": "string",
+              "description": "",
+              "required": false
+            }
+          ],
+          "returns": {
+            "type": "{ workspaceName: string; branch: string; remote: string; repoName: string; isGitRepo: boolean }",
+            "description": "Return value"
+          },
+          "tags": [
+            "kanbots-board"
+          ]
+        },
+        {
+          "name": "createIssue",
+          "description": "Create a new issue in the KanBots workspace database",
+          "parameters": [
+            {
+              "name": "workspacePath",
+              "type": "string",
+              "description": "",
+              "required": true
+            },
+            {
+              "name": "title",
+              "type": "string",
+              "description": "",
+              "required": true
+            },
+            {
+              "name": "body",
+              "type": "string",
+              "description": "",
+              "required": false
+            },
+            {
+              "name": "status",
+              "type": "string",
+              "description": "",
+              "required": false
+            },
+            {
+              "name": "priority",
+              "type": "string",
+              "description": "",
+              "required": false
+            },
+            {
+              "name": "type",
+              "type": "string",
+              "description": "",
+              "required": false
+            },
+            {
+              "name": "authorLogin",
+              "type": "string",
+              "description": "",
+              "required": false
+            }
+          ],
+          "returns": {
+            "type": "{ ok: boolean; issue: object; error: string }",
+            "description": "Return value"
+          },
+          "tags": [
+            "kanbots-board"
+          ]
+        },
+        {
+          "name": "updateIssue",
+          "description": "Update an existing issue (title, body, status, priority, state)",
+          "parameters": [
+            {
+              "name": "workspacePath",
+              "type": "string",
+              "description": "",
+              "required": true
+            },
+            {
+              "name": "number",
+              "type": "number",
+              "description": "",
+              "required": true
+            },
+            {
+              "name": "title",
+              "type": "string",
+              "description": "",
+              "required": false
+            },
+            {
+              "name": "body",
+              "type": "string",
+              "description": "",
+              "required": false
+            },
+            {
+              "name": "status",
+              "type": "string",
+              "description": "",
+              "required": false
+            },
+            {
+              "name": "priority",
+              "type": "string",
+              "description": "",
+              "required": false
+            },
+            {
+              "name": "type",
+              "type": "string",
+              "description": "",
+              "required": false
+            },
+            {
+              "name": "state",
+              "type": "string",
+              "description": "",
+              "required": false
+            }
+          ],
+          "returns": {
+            "type": "{ ok: boolean; error: string }",
+            "description": "Return value"
+          },
+          "tags": [
+            "kanbots-board"
+          ]
+        },
+        {
+          "name": "deleteIssue",
+          "description": "Delete (close) an issue from the KanBots workspace database",
+          "parameters": [
+            {
+              "name": "workspacePath",
+              "type": "string",
+              "description": "",
+              "required": true
+            },
+            {
+              "name": "number",
+              "type": "number",
+              "description": "",
+              "required": true
+            }
+          ],
+          "returns": {
+            "type": "{ ok: boolean; error: string }",
+            "description": "Return value"
+          },
+          "tags": [
+            "kanbots-board"
+          ]
+        },
+        {
+          "name": "getIssues",
+          "description": "Read all open issues from the KanBots workspace database",
+          "parameters": [
+            {
+              "name": "workspacePath",
+              "type": "string",
+              "description": "",
+              "required": false
+            }
+          ],
+          "returns": {
+            "type": "{ issues: any[]; workspacePath: string; dbFound: boolean; error: string }",
+            "description": "Return value"
+          },
+          "tags": [
+            "kanbots-board"
+          ]
+        },
+        {
+          "name": "getStats",
+          "description": "Return cost and run statistics for the Stats & cost modal",
+          "parameters": [
+            {
+              "name": "workspacePath",
+              "type": "string",
+              "description": "",
+              "required": false
+            }
+          ],
+          "returns": {
+            "type": "{ today: number; last7Days: number; last14Days: number; allTime: number; runsToday: number; runs7Days: number; runs14Days: number; runsAllTime: number; dailyBuckets: any[]; byProvider: any[]; dbPath: string; error: string }",
+            "description": "Return value"
+          },
+          "tags": [
+            "kanbots-board"
+          ]
+        },
+        {
+          "name": "listDirectory",
+          "description": "List subdirectories in a path (used for folder-picker autocomplete)",
+          "parameters": [
+            {
+              "name": "dirPath",
+              "type": "string",
+              "description": "",
+              "required": false
+            }
+          ],
+          "returns": {
+            "type": "{ dirs: any[]; fullPath: string; exists: boolean; home: string }",
+            "description": "Return value"
+          },
+          "tags": [
+            "kanbots-board"
+          ]
+        },
+        {
+          "name": "openFolderDialog",
+          "description": "Open the native macOS folder picker dialog and return the selected path",
+          "parameters": [],
+          "returns": {
+            "type": "{ path: string; cancelled: boolean; error: string }",
+            "description": "Return value"
+          },
+          "tags": [
+            "kanbots-board"
+          ]
+        }
+      ]
+    }
+  ],
+  "openapi": {
+    "openapi": "3.1.0",
+    "info": {
+      "title": "KanBots Board API",
+      "version": "1.0.0",
+      "description": "API specification for KanBots Board plugin"
+    },
+    "paths": {
+      "/fn/getStatus": {
+        "post": {
+          "summary": "Check whether KanBots is running and return its URL",
+          "operationId": "getStatus",
+          "tags": [
+            "kanbots",
+            "status"
+          ],
+          "requestBody": {
+            "required": true,
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {},
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "responses": {
+            "200": {
+              "description": "Success",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "success": {
+                        "type": "boolean",
+                        "const": true
+                      },
+                      "data": {
+                        "type": "object",
+                        "properties": {
+                          "running": {
+                            "type": "boolean"
+                          },
+                          "url": {
+                            "type": "string"
+                          },
+                          "source": {
+                            "type": "string"
+                          },
+                          "mcpBinary": {
+                            "type": "string"
+                          },
+                          "bridgePort": {
+                            "type": "number"
+                          },
+                          "bridgeActive": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "running",
+                          "url",
+                          "source",
+                          "mcpBinary",
+                          "bridgePort",
+                          "bridgeActive"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "success",
+                      "data"
+                    ]
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "Bad Request",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "success": {
+                        "type": "boolean",
+                        "const": false
+                      },
+                      "error": {
+                        "type": "string"
+                      },
+                      "details": {
+                        "type": "array"
+                      }
+                    },
+                    "required": [
+                      "success",
+                      "error"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "/fn/getKanbotsUrl": {
+        "post": {
+          "summary": "Return the URL where KanBots is being served (cached from last getStatus call, or auto-detected)",
+          "operationId": "getKanbotsUrl",
+          "tags": [
+            "kanbots",
+            "url"
+          ],
+          "requestBody": {
+            "required": true,
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {},
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "responses": {
+            "200": {
+              "description": "Success",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "success": {
+                        "type": "boolean",
+                        "const": true
+                      },
+                      "data": {
+                        "type": "object",
+                        "properties": {
+                          "url": {
+                            "type": "string"
+                          },
+                          "running": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "url",
+                          "running"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "success",
+                      "data"
+                    ]
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "Bad Request",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "success": {
+                        "type": "boolean",
+                        "const": false
+                      },
+                      "error": {
+                        "type": "string"
+                      },
+                      "details": {
+                        "type": "array"
+                      }
+                    },
+                    "required": [
+                      "success",
+                      "error"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "/fn/getBridgeInfo": {
+        "post": {
+          "summary": "Return the MAJK AI bridge server details (port, token, config path)",
+          "operationId": "getBridgeInfo",
+          "tags": [
+            "kanbots",
+            "bridge"
+          ],
+          "requestBody": {
+            "required": true,
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {},
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "responses": {
+            "200": {
+              "description": "Success",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "success": {
+                        "type": "boolean",
+                        "const": true
+                      },
+                      "data": {
+                        "type": "object",
+                        "properties": {
+                          "active": {
+                            "type": "boolean"
+                          },
+                          "port": {
+                            "type": "number"
+                          },
+                          "token": {
+                            "type": "string"
+                          },
+                          "configPath": {
+                            "type": "string"
+                          },
+                          "pid": {
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "active",
+                          "port",
+                          "token",
+                          "configPath",
+                          "pid"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "success",
+                      "data"
+                    ]
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "Bad Request",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "success": {
+                        "type": "boolean",
+                        "const": false
+                      },
+                      "error": {
+                        "type": "string"
+                      },
+                      "details": {
+                        "type": "array"
+                      }
+                    },
+                    "required": [
+                      "success",
+                      "error"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "/fn/uiLog": {
+        "post": {
+          "summary": "Log messages from the React UI for debugging",
+          "operationId": "uiLog",
+          "tags": [
+            "debugging",
+            "ui"
+          ],
+          "requestBody": {
+            "required": true,
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "level": {
+                      "type": "string",
+                      "enum": [
+                        "debug",
+                        "info",
+                        "warn",
+                        "error"
+                      ]
+                    },
+                    "component": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "level",
+                    "component",
+                    "message"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "responses": {
+            "200": {
+              "description": "Success",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "success": {
+                        "type": "boolean",
+                        "const": true
+                      },
+                      "data": {
+                        "type": "object",
+                        "properties": {
+                          "success": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "success"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "success",
+                      "data"
+                    ]
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "Bad Request",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "success": {
+                        "type": "boolean",
+                        "const": false
+                      },
+                      "error": {
+                        "type": "string"
+                      },
+                      "details": {
+                        "type": "array"
+                      }
+                    },
+                    "required": [
+                      "success",
+                      "error"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "/fn/setWorkspace": {
+        "post": {
+          "summary": "Set the KanBots workspace path to read issues from",
+          "operationId": "setWorkspace",
+          "tags": [
+            "kanbots",
+            "workspace"
+          ],
+          "requestBody": {
+            "required": true,
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "path": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "path"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "responses": {
+            "200": {
+              "description": "Success",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "success": {
+                        "type": "boolean",
+                        "const": true
+                      },
+                      "data": {
+                        "type": "object",
+                        "properties": {
+                          "ok": {
+                            "type": "boolean"
+                          },
+                          "dbFound": {
+                            "type": "boolean"
+                          },
+                          "issueCount": {
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "ok",
+                          "dbFound",
+                          "issueCount"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "success",
+                      "data"
+                    ]
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "Bad Request",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "success": {
+                        "type": "boolean",
+                        "const": false
+                      },
+                      "error": {
+                        "type": "string"
+                      },
+                      "details": {
+                        "type": "array"
+                      }
+                    },
+                    "required": [
+                      "success",
+                      "error"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "/fn/getWorktrees": {
+        "post": {
+          "summary": "List git worktrees for the workspace, with branch name, path, and git status",
+          "operationId": "getWorktrees",
+          "tags": [
+            "kanbots",
+            "workspace",
+            "git"
+          ],
+          "requestBody": {
+            "required": true,
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "workspacePath": {
+                      "type": "string"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "responses": {
+            "200": {
+              "description": "Success",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "success": {
+                        "type": "boolean",
+                        "const": true
+                      },
+                      "data": {
+                        "type": "object",
+                        "properties": {
+                          "worktrees": {
+                            "type": "array"
+                          },
+                          "error": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "worktrees"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "success",
+                      "data"
+                    ]
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "Bad Request",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "success": {
+                        "type": "boolean",
+                        "const": false
+                      },
+                      "error": {
+                        "type": "string"
+                      },
+                      "details": {
+                        "type": "array"
+                      }
+                    },
+                    "required": [
+                      "success",
+                      "error"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "/fn/getActivity": {
+        "post": {
+          "summary": "Return recent activity events from the KanBots database",
+          "operationId": "getActivity",
+          "tags": [
+            "kanbots",
+            "activity"
+          ],
+          "requestBody": {
+            "required": true,
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "workspacePath": {
+                      "type": "string"
+                    },
+                    "limit": {
+                      "type": "number"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "responses": {
+            "200": {
+              "description": "Success",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "success": {
+                        "type": "boolean",
+                        "const": true
+                      },
+                      "data": {
+                        "type": "object",
+                        "properties": {
+                          "events": {
+                            "type": "array"
+                          },
+                          "error": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "events"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "success",
+                      "data"
+                    ]
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "Bad Request",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "success": {
+                        "type": "boolean",
+                        "const": false
+                      },
+                      "error": {
+                        "type": "string"
+                      },
+                      "details": {
+                        "type": "array"
+                      }
+                    },
+                    "required": [
+                      "success",
+                      "error"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "/fn/getWorkspaceInfo": {
+        "post": {
+          "summary": "Return git branch, remote URL, and repo name for a workspace path",
+          "operationId": "getWorkspaceInfo",
+          "tags": [
+            "kanbots",
+            "workspace",
+            "git"
+          ],
+          "requestBody": {
+            "required": true,
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "workspacePath": {
+                      "type": "string"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "responses": {
+            "200": {
+              "description": "Success",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "success": {
+                        "type": "boolean",
+                        "const": true
+                      },
+                      "data": {
+                        "type": "object",
+                        "properties": {
+                          "workspaceName": {
+                            "type": "string"
+                          },
+                          "branch": {
+                            "type": "string"
+                          },
+                          "remote": {
+                            "type": "string"
+                          },
+                          "repoName": {
+                            "type": "string"
+                          },
+                          "isGitRepo": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "workspaceName",
+                          "branch",
+                          "remote",
+                          "repoName",
+                          "isGitRepo"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "success",
+                      "data"
+                    ]
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "Bad Request",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "success": {
+                        "type": "boolean",
+                        "const": false
+                      },
+                      "error": {
+                        "type": "string"
+                      },
+                      "details": {
+                        "type": "array"
+                      }
+                    },
+                    "required": [
+                      "success",
+                      "error"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "/fn/createIssue": {
+        "post": {
+          "summary": "Create a new issue in the KanBots workspace database",
+          "operationId": "createIssue",
+          "tags": [
+            "kanbots",
+            "issues"
+          ],
+          "requestBody": {
+            "required": true,
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "workspacePath": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "body": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string"
+                    },
+                    "priority": {
+                      "type": "string"
+                    },
+                    "type": {
+                      "type": "string"
+                    },
+                    "authorLogin": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "workspacePath",
+                    "title"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "responses": {
+            "200": {
+              "description": "Success",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "success": {
+                        "type": "boolean",
+                        "const": true
+                      },
+                      "data": {
+                        "type": "object",
+                        "properties": {
+                          "ok": {
+                            "type": "boolean"
+                          },
+                          "issue": {
+                            "type": "object"
+                          },
+                          "error": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "ok"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "success",
+                      "data"
+                    ]
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "Bad Request",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "success": {
+                        "type": "boolean",
+                        "const": false
+                      },
+                      "error": {
+                        "type": "string"
+                      },
+                      "details": {
+                        "type": "array"
+                      }
+                    },
+                    "required": [
+                      "success",
+                      "error"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "/fn/updateIssue": {
+        "post": {
+          "summary": "Update an existing issue (title, body, status, priority, state)",
+          "operationId": "updateIssue",
+          "tags": [
+            "kanbots",
+            "issues"
+          ],
+          "requestBody": {
+            "required": true,
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "workspacePath": {
+                      "type": "string"
+                    },
+                    "number": {
+                      "type": "number"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "body": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string"
+                    },
+                    "priority": {
+                      "type": "string"
+                    },
+                    "type": {
+                      "type": "string"
+                    },
+                    "state": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "workspacePath",
+                    "number"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "responses": {
+            "200": {
+              "description": "Success",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "success": {
+                        "type": "boolean",
+                        "const": true
+                      },
+                      "data": {
+                        "type": "object",
+                        "properties": {
+                          "ok": {
+                            "type": "boolean"
+                          },
+                          "error": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "ok"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "success",
+                      "data"
+                    ]
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "Bad Request",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "success": {
+                        "type": "boolean",
+                        "const": false
+                      },
+                      "error": {
+                        "type": "string"
+                      },
+                      "details": {
+                        "type": "array"
+                      }
+                    },
+                    "required": [
+                      "success",
+                      "error"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "/fn/deleteIssue": {
+        "post": {
+          "summary": "Delete (close) an issue from the KanBots workspace database",
+          "operationId": "deleteIssue",
+          "tags": [
+            "kanbots",
+            "issues"
+          ],
+          "requestBody": {
+            "required": true,
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "workspacePath": {
+                      "type": "string"
+                    },
+                    "number": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "workspacePath",
+                    "number"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "responses": {
+            "200": {
+              "description": "Success",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "success": {
+                        "type": "boolean",
+                        "const": true
+                      },
+                      "data": {
+                        "type": "object",
+                        "properties": {
+                          "ok": {
+                            "type": "boolean"
+                          },
+                          "error": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "ok"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "success",
+                      "data"
+                    ]
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "Bad Request",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "success": {
+                        "type": "boolean",
+                        "const": false
+                      },
+                      "error": {
+                        "type": "string"
+                      },
+                      "details": {
+                        "type": "array"
+                      }
+                    },
+                    "required": [
+                      "success",
+                      "error"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "/fn/getIssues": {
+        "post": {
+          "summary": "Read all open issues from the KanBots workspace database",
+          "operationId": "getIssues",
+          "tags": [
+            "kanbots",
+            "issues"
+          ],
+          "requestBody": {
+            "required": true,
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "workspacePath": {
+                      "type": "string"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "responses": {
+            "200": {
+              "description": "Success",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "success": {
+                        "type": "boolean",
+                        "const": true
+                      },
+                      "data": {
+                        "type": "object",
+                        "properties": {
+                          "issues": {
+                            "type": "array"
+                          },
+                          "workspacePath": {
+                            "type": "string"
+                          },
+                          "dbFound": {
+                            "type": "boolean"
+                          },
+                          "error": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "issues",
+                          "workspacePath",
+                          "dbFound"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "success",
+                      "data"
+                    ]
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "Bad Request",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "success": {
+                        "type": "boolean",
+                        "const": false
+                      },
+                      "error": {
+                        "type": "string"
+                      },
+                      "details": {
+                        "type": "array"
+                      }
+                    },
+                    "required": [
+                      "success",
+                      "error"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "/fn/getStats": {
+        "post": {
+          "summary": "Return cost and run statistics for the Stats & cost modal",
+          "operationId": "getStats",
+          "tags": [
+            "kanbots",
+            "stats"
+          ],
+          "requestBody": {
+            "required": true,
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "workspacePath": {
+                      "type": "string"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "responses": {
+            "200": {
+              "description": "Success",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "success": {
+                        "type": "boolean",
+                        "const": true
+                      },
+                      "data": {
+                        "type": "object",
+                        "properties": {
+                          "today": {
+                            "type": "number"
+                          },
+                          "last7Days": {
+                            "type": "number"
+                          },
+                          "last14Days": {
+                            "type": "number"
+                          },
+                          "allTime": {
+                            "type": "number"
+                          },
+                          "runsToday": {
+                            "type": "number"
+                          },
+                          "runs7Days": {
+                            "type": "number"
+                          },
+                          "runs14Days": {
+                            "type": "number"
+                          },
+                          "runsAllTime": {
+                            "type": "number"
+                          },
+                          "dailyBuckets": {
+                            "type": "array"
+                          },
+                          "byProvider": {
+                            "type": "array"
+                          },
+                          "dbPath": {
+                            "type": "string"
+                          },
+                          "error": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "today",
+                          "last7Days",
+                          "last14Days",
+                          "allTime",
+                          "runsToday",
+                          "runs7Days",
+                          "runs14Days",
+                          "runsAllTime",
+                          "dailyBuckets",
+                          "byProvider",
+                          "dbPath"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "success",
+                      "data"
+                    ]
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "Bad Request",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "success": {
+                        "type": "boolean",
+                        "const": false
+                      },
+                      "error": {
+                        "type": "string"
+                      },
+                      "details": {
+                        "type": "array"
+                      }
+                    },
+                    "required": [
+                      "success",
+                      "error"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "/fn/listDirectory": {
+        "post": {
+          "summary": "List subdirectories in a path (used for folder-picker autocomplete)",
+          "operationId": "listDirectory",
+          "tags": [
+            "kanbots",
+            "workspace"
+          ],
+          "requestBody": {
+            "required": true,
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "dirPath": {
+                      "type": "string"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "responses": {
+            "200": {
+              "description": "Success",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "success": {
+                        "type": "boolean",
+                        "const": true
+                      },
+                      "data": {
+                        "type": "object",
+                        "properties": {
+                          "dirs": {
+                            "type": "array"
+                          },
+                          "fullPath": {
+                            "type": "string"
+                          },
+                          "exists": {
+                            "type": "boolean"
+                          },
+                          "home": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "dirs",
+                          "fullPath",
+                          "exists",
+                          "home"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "success",
+                      "data"
+                    ]
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "Bad Request",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "success": {
+                        "type": "boolean",
+                        "const": false
+                      },
+                      "error": {
+                        "type": "string"
+                      },
+                      "details": {
+                        "type": "array"
+                      }
+                    },
+                    "required": [
+                      "success",
+                      "error"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "/fn/openFolderDialog": {
+        "post": {
+          "summary": "Open the native macOS folder picker dialog and return the selected path",
+          "operationId": "openFolderDialog",
+          "tags": [
+            "kanbots",
+            "workspace"
+          ],
+          "requestBody": {
+            "required": true,
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {},
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "responses": {
+            "200": {
+              "description": "Success",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "success": {
+                        "type": "boolean",
+                        "const": true
+                      },
+                      "data": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "cancelled": {
+                            "type": "boolean"
+                          },
+                          "error": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "path",
+                          "cancelled"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "success",
+                      "data"
+                    ]
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "Bad Request",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "success": {
+                        "type": "boolean",
+                        "const": false
+                      },
+                      "error": {
+                        "type": "string"
+                      },
+                      "details": {
+                        "type": "array"
+                      }
+                    },
+                    "required": [
+                      "success",
+                      "error"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "components": {
+      "schemas": {}
+    }
+  }
+}

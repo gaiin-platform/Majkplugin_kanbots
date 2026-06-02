@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Plugin Manager Dashboard</title>
+    <style>
+      /* Prevent flash of wrong background */
+      html, body, #root {
+        margin: 0;
+        padding: 0;
+        min-height: 100vh;
+        background-color: #1e1e1e;
+        color: #dadada;
+      }
+
+      /* Disable all transitions/animations on initial load to prevent flash */
+      .preload * {
+        transition: none !important;
+        animation: none !important;
+      }
+    </style>
+    <script>
+      // Apply cached theme immediately to prevent flash
+      (function() {
+        // Add preload class to disable transitions
+        document.documentElement.classList.add('preload');
+
+        try {
+          const cached = localStorage.getItem('majk-plugin-theme');
+          if (cached) {
+            const theme = JSON.parse(cached);
+            const root = document.documentElement;
+            const colors = theme.colors;
+
+            // Set all CSS variables immediately
+            Object.keys(colors).forEach(function(key) {
+              const cssVarName = '--' + key.replace(/([A-Z])/g, '-$1').toLowerCase();
+              root.style.setProperty(cssVarName, colors[key]);
+            });
+
+            root.style.backgroundColor = colors.backgroundPrimary;
+            root.style.color = colors.textNormal;
+            document.body.style.backgroundColor = colors.backgroundPrimary;
+            document.body.style.color = colors.textNormal;
+
+            if (theme.isDark) {
+              root.classList.add('dark');
+            }
+          }
+        } catch (e) {
+          console.warn('Failed to apply cached theme:', e);
+        }
+
+        // Remove preload class after a short delay to re-enable transitions
+        window.addEventListener('load', function() {
+          setTimeout(function() {
+            document.documentElement.classList.remove('preload');
+          }, 100);
+        });
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <!-- MCP DOM Agent for file picker bridge - must load BEFORE React app -->
+    <script src="/mcp-dom-agent.js"></script>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
+</html>

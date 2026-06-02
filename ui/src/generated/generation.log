@@ -1,0 +1,49 @@
+=== Plugin Kit Client Generation ===
+Time: 2026-06-01T17:44:15.049Z
+Entry: /Users/sreepriyadamuluru/Desktop/Plugin Testing/dist/index.js
+Output: /Users/sreepriyadamuluru/Desktop/Plugin Testing/ui/src/generated
+
+✓ Found entry file
+✓ Extracted metadata from plugin: KanBots Board v1.0.0
+  - 15 functions
+  - 1 screens
+  - 0 tools
+
+  ✓ Generated types.ts
+  ✓ Generated client.ts
+    📊 getStatus dependency analysis:
+       ✓ 0 primitive dependencies (fast)
+    ℹ️ getStatus: Input has no properties - empty object input
+    📊 getKanbotsUrl dependency analysis:
+       ✓ 0 primitive dependencies (fast)
+    ℹ️ getKanbotsUrl: Input has no properties - empty object input
+    📊 getBridgeInfo dependency analysis:
+       ✓ 0 primitive dependencies (fast)
+    ℹ️ getBridgeInfo: Input has no properties - empty object input
+    📊 getWorktrees dependency analysis:
+       ✓ 1 primitive dependencies (fast)
+       ✓ No schema issues detected
+    📊 getActivity dependency analysis:
+       ✓ 2 primitive dependencies (fast)
+       ✓ No schema issues detected
+    📊 getWorkspaceInfo dependency analysis:
+       ✓ 1 primitive dependencies (fast)
+       ✓ No schema issues detected
+    📊 getIssues dependency analysis:
+       ✓ 1 primitive dependencies (fast)
+       ✓ No schema issues detected
+    📊 getStats dependency analysis:
+       ✓ 1 primitive dependencies (fast)
+       ✓ No schema issues detected
+    📊 listDirectory dependency analysis:
+       ✓ 1 primitive dependencies (fast)
+       ✓ No schema issues detected
+  ✓ Generated hooks.ts
+  ✓ Generated index.ts
+
+✓ Generation completed in 63ms
+
+⚠ Warnings:
+  - ℹ️ getStatus: Input has no properties - empty object input
+  - ℹ️ getKanbotsUrl: Input has no properties - empty object input
+  - ℹ️ getBridgeInfo: Input has no properties - empty object input

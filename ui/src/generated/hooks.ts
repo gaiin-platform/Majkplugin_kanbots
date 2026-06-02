@@ -1,0 +1,603 @@
+/**
+ * Auto-generated React hooks for KanBots Board
+ * Generated at: 2026-06-01T17:44:15.111Z
+ * Plugin version: 1.0.0
+ *
+ * Hook Dependency Strategy:
+ * - Query hooks use schema-driven primitive dependency extraction
+ * - Primitive fields (string, number, boolean) are tracked individually via Object.is()
+ * - Complex fields (objects, arrays) are serialized only when necessary
+ * - This enables inline object literals without memoization while maintaining performance
+ *
+ * See generation.log for dependency analysis and schema optimization warnings.
+ */
+
+import { useState, useEffect, useCallback } from 'react';
+import { client as kanbotsBoardClient } from './client';
+import type {
+  GetStatusInput,
+  GetStatusOutput,
+  GetKanbotsUrlInput,
+  GetKanbotsUrlOutput,
+  GetBridgeInfoInput,
+  GetBridgeInfoOutput,
+  UiLogInput,
+  UiLogOutput,
+  SetWorkspaceInput,
+  SetWorkspaceOutput,
+  GetWorktreesInput,
+  GetWorktreesOutput,
+  GetActivityInput,
+  GetActivityOutput,
+  GetWorkspaceInfoInput,
+  GetWorkspaceInfoOutput,
+  CreateIssueInput,
+  CreateIssueOutput,
+  UpdateIssueInput,
+  UpdateIssueOutput,
+  DeleteIssueInput,
+  DeleteIssueOutput,
+  GetIssuesInput,
+  GetIssuesOutput,
+  GetStatsInput,
+  GetStatsOutput,
+  ListDirectoryInput,
+  ListDirectoryOutput,
+  OpenFolderDialogInput,
+  OpenFolderDialogOutput
+} from './types';
+
+export interface UseQueryResult<T> {
+  data: T | undefined;
+  error: Error | undefined;
+  loading: boolean;
+  refetch: () => void;
+}
+
+export interface UseMutationResult<TInput, TOutput> {
+  mutate: (input: TInput) => Promise<TOutput>;
+  data: TOutput | undefined;
+  error: Error | undefined;
+  loading: boolean;
+}
+
+/**
+ * React hook for Check whether KanBots is running and return its URL
+ *
+ * Dependencies (0 primitive, 0 serialized):
+ *   - Using full object serialization (no schema properties defined)
+ */
+export function useGetStatus(
+  input: GetStatusInput = {},
+  options?: { enabled?: boolean; refetchInterval?: number }
+): UseQueryResult<GetStatusOutput> {
+  const [data, setData] = useState<GetStatusOutput | undefined>();
+  const [error, setError] = useState<Error | undefined>();
+  const [loading, setLoading] = useState(false);
+
+  const fetch = useCallback(async () => {
+    if (options?.enabled === false) return;
+
+    setLoading(true);
+    setError(undefined);
+
+    try {
+      const result = await kanbotsBoardClient.getStatus(input);
+      setData(result);
+    } catch (err: any) {
+      setError(err);
+    } finally {
+      setLoading(false);
+    }
+  }, [JSON.stringify(input), options?.enabled]);
+
+  useEffect(() => {
+    fetch();
+
+    if (options?.refetchInterval) {
+      const interval = setInterval(fetch, options.refetchInterval);
+      return () => clearInterval(interval);
+    }
+  }, [fetch, options?.refetchInterval]);
+
+  return { data, error, loading, refetch: fetch };
+}
+
+/**
+ * React hook for Return the URL where KanBots is being served (cached from last getStatus call, or auto-detected)
+ *
+ * Dependencies (0 primitive, 0 serialized):
+ *   - Using full object serialization (no schema properties defined)
+ */
+export function useGetKanbotsUrl(
+  input: GetKanbotsUrlInput = {},
+  options?: { enabled?: boolean; refetchInterval?: number }
+): UseQueryResult<GetKanbotsUrlOutput> {
+  const [data, setData] = useState<GetKanbotsUrlOutput | undefined>();
+  const [error, setError] = useState<Error | undefined>();
+  const [loading, setLoading] = useState(false);
+
+  const fetch = useCallback(async () => {
+    if (options?.enabled === false) return;
+
+    setLoading(true);
+    setError(undefined);
+
+    try {
+      const result = await kanbotsBoardClient.getKanbotsUrl(input);
+      setData(result);
+    } catch (err: any) {
+      setError(err);
+    } finally {
+      setLoading(false);
+    }
+  }, [JSON.stringify(input), options?.enabled]);
+
+  useEffect(() => {
+    fetch();
+
+    if (options?.refetchInterval) {
+      const interval = setInterval(fetch, options.refetchInterval);
+      return () => clearInterval(interval);
+    }
+  }, [fetch, options?.refetchInterval]);
+
+  return { data, error, loading, refetch: fetch };
+}
+
+/**
+ * React hook for Return the MAJK AI bridge server details (port, token, config path)
+ *
+ * Dependencies (0 primitive, 0 serialized):
+ *   - Using full object serialization (no schema properties defined)
+ */
+export function useGetBridgeInfo(
+  input: GetBridgeInfoInput = {},
+  options?: { enabled?: boolean; refetchInterval?: number }
+): UseQueryResult<GetBridgeInfoOutput> {
+  const [data, setData] = useState<GetBridgeInfoOutput | undefined>();
+  const [error, setError] = useState<Error | undefined>();
+  const [loading, setLoading] = useState(false);
+
+  const fetch = useCallback(async () => {
+    if (options?.enabled === false) return;
+
+    setLoading(true);
+    setError(undefined);
+
+    try {
+      const result = await kanbotsBoardClient.getBridgeInfo(input);
+      setData(result);
+    } catch (err: any) {
+      setError(err);
+    } finally {
+      setLoading(false);
+    }
+  }, [JSON.stringify(input), options?.enabled]);
+
+  useEffect(() => {
+    fetch();
+
+    if (options?.refetchInterval) {
+      const interval = setInterval(fetch, options.refetchInterval);
+      return () => clearInterval(interval);
+    }
+  }, [fetch, options?.refetchInterval]);
+
+  return { data, error, loading, refetch: fetch };
+}
+
+/**
+ * React hook for Log messages from the React UI for debugging
+ */
+export function useUiLog(): UseMutationResult<UiLogInput, UiLogOutput> {
+  const [data, setData] = useState<UiLogOutput | undefined>();
+  const [error, setError] = useState<Error | undefined>();
+  const [loading, setLoading] = useState(false);
+
+  const mutate = useCallback(async (input: UiLogInput): Promise<UiLogOutput> => {
+    setLoading(true);
+    setError(undefined);
+
+    try {
+      const result = await kanbotsBoardClient.uiLog(input);
+      setData(result);
+      return result;
+    } catch (err: any) {
+      setError(err);
+      throw err;
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  return { mutate, data, error, loading };
+}
+
+/**
+ * React hook for Set the KanBots workspace path to read issues from
+ */
+export function useSetWorkspace(): UseMutationResult<SetWorkspaceInput, SetWorkspaceOutput> {
+  const [data, setData] = useState<SetWorkspaceOutput | undefined>();
+  const [error, setError] = useState<Error | undefined>();
+  const [loading, setLoading] = useState(false);
+
+  const mutate = useCallback(async (input: SetWorkspaceInput): Promise<SetWorkspaceOutput> => {
+    setLoading(true);
+    setError(undefined);
+
+    try {
+      const result = await kanbotsBoardClient.setWorkspace(input);
+      setData(result);
+      return result;
+    } catch (err: any) {
+      setError(err);
+      throw err;
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  return { mutate, data, error, loading };
+}
+
+/**
+ * React hook for List git worktrees for the workspace, with branch name, path, and git status
+ *
+ * Dependencies (1 primitive, 0 serialized):
+ *   - input?.workspacePath (string - O(1) comparison)
+ */
+export function useGetWorktrees(
+  input: GetWorktreesInput = {},
+  options?: { enabled?: boolean; refetchInterval?: number }
+): UseQueryResult<GetWorktreesOutput> {
+  const [data, setData] = useState<GetWorktreesOutput | undefined>();
+  const [error, setError] = useState<Error | undefined>();
+  const [loading, setLoading] = useState(false);
+
+  const fetch = useCallback(async () => {
+    if (options?.enabled === false) return;
+
+    setLoading(true);
+    setError(undefined);
+
+    try {
+      const result = await kanbotsBoardClient.getWorktrees(input);
+      setData(result);
+    } catch (err: any) {
+      setError(err);
+    } finally {
+      setLoading(false);
+    }
+  }, [input?.workspacePath, options?.enabled]);
+
+  useEffect(() => {
+    fetch();
+
+    if (options?.refetchInterval) {
+      const interval = setInterval(fetch, options.refetchInterval);
+      return () => clearInterval(interval);
+    }
+  }, [fetch, options?.refetchInterval]);
+
+  return { data, error, loading, refetch: fetch };
+}
+
+/**
+ * React hook for Return recent activity events from the KanBots database
+ *
+ * Dependencies (2 primitive, 0 serialized):
+ *   - input?.workspacePath (string - O(1) comparison)
+ *   - input?.limit (number - O(1) comparison)
+ */
+export function useGetActivity(
+  input: GetActivityInput = {},
+  options?: { enabled?: boolean; refetchInterval?: number }
+): UseQueryResult<GetActivityOutput> {
+  const [data, setData] = useState<GetActivityOutput | undefined>();
+  const [error, setError] = useState<Error | undefined>();
+  const [loading, setLoading] = useState(false);
+
+  const fetch = useCallback(async () => {
+    if (options?.enabled === false) return;
+
+    setLoading(true);
+    setError(undefined);
+
+    try {
+      const result = await kanbotsBoardClient.getActivity(input);
+      setData(result);
+    } catch (err: any) {
+      setError(err);
+    } finally {
+      setLoading(false);
+    }
+  }, [input?.workspacePath, input?.limit, options?.enabled]);
+
+  useEffect(() => {
+    fetch();
+
+    if (options?.refetchInterval) {
+      const interval = setInterval(fetch, options.refetchInterval);
+      return () => clearInterval(interval);
+    }
+  }, [fetch, options?.refetchInterval]);
+
+  return { data, error, loading, refetch: fetch };
+}
+
+/**
+ * React hook for Return git branch, remote URL, and repo name for a workspace path
+ *
+ * Dependencies (1 primitive, 0 serialized):
+ *   - input?.workspacePath (string - O(1) comparison)
+ */
+export function useGetWorkspaceInfo(
+  input: GetWorkspaceInfoInput = {},
+  options?: { enabled?: boolean; refetchInterval?: number }
+): UseQueryResult<GetWorkspaceInfoOutput> {
+  const [data, setData] = useState<GetWorkspaceInfoOutput | undefined>();
+  const [error, setError] = useState<Error | undefined>();
+  const [loading, setLoading] = useState(false);
+
+  const fetch = useCallback(async () => {
+    if (options?.enabled === false) return;
+
+    setLoading(true);
+    setError(undefined);
+
+    try {
+      const result = await kanbotsBoardClient.getWorkspaceInfo(input);
+      setData(result);
+    } catch (err: any) {
+      setError(err);
+    } finally {
+      setLoading(false);
+    }
+  }, [input?.workspacePath, options?.enabled]);
+
+  useEffect(() => {
+    fetch();
+
+    if (options?.refetchInterval) {
+      const interval = setInterval(fetch, options.refetchInterval);
+      return () => clearInterval(interval);
+    }
+  }, [fetch, options?.refetchInterval]);
+
+  return { data, error, loading, refetch: fetch };
+}
+
+/**
+ * React hook for Create a new issue in the KanBots workspace database
+ */
+export function useCreateIssue(): UseMutationResult<CreateIssueInput, CreateIssueOutput> {
+  const [data, setData] = useState<CreateIssueOutput | undefined>();
+  const [error, setError] = useState<Error | undefined>();
+  const [loading, setLoading] = useState(false);
+
+  const mutate = useCallback(async (input: CreateIssueInput): Promise<CreateIssueOutput> => {
+    setLoading(true);
+    setError(undefined);
+
+    try {
+      const result = await kanbotsBoardClient.createIssue(input);
+      setData(result);
+      return result;
+    } catch (err: any) {
+      setError(err);
+      throw err;
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  return { mutate, data, error, loading };
+}
+
+/**
+ * React hook for Update an existing issue (title, body, status, priority, state)
+ */
+export function useUpdateIssue(): UseMutationResult<UpdateIssueInput, UpdateIssueOutput> {
+  const [data, setData] = useState<UpdateIssueOutput | undefined>();
+  const [error, setError] = useState<Error | undefined>();
+  const [loading, setLoading] = useState(false);
+
+  const mutate = useCallback(async (input: UpdateIssueInput): Promise<UpdateIssueOutput> => {
+    setLoading(true);
+    setError(undefined);
+
+    try {
+      const result = await kanbotsBoardClient.updateIssue(input);
+      setData(result);
+      return result;
+    } catch (err: any) {
+      setError(err);
+      throw err;
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  return { mutate, data, error, loading };
+}
+
+/**
+ * React hook for Delete (close) an issue from the KanBots workspace database
+ */
+export function useDeleteIssue(): UseMutationResult<DeleteIssueInput, DeleteIssueOutput> {
+  const [data, setData] = useState<DeleteIssueOutput | undefined>();
+  const [error, setError] = useState<Error | undefined>();
+  const [loading, setLoading] = useState(false);
+
+  const mutate = useCallback(async (input: DeleteIssueInput): Promise<DeleteIssueOutput> => {
+    setLoading(true);
+    setError(undefined);
+
+    try {
+      const result = await kanbotsBoardClient.deleteIssue(input);
+      setData(result);
+      return result;
+    } catch (err: any) {
+      setError(err);
+      throw err;
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  return { mutate, data, error, loading };
+}
+
+/**
+ * React hook for Read all open issues from the KanBots workspace database
+ *
+ * Dependencies (1 primitive, 0 serialized):
+ *   - input?.workspacePath (string - O(1) comparison)
+ */
+export function useGetIssues(
+  input: GetIssuesInput = {},
+  options?: { enabled?: boolean; refetchInterval?: number }
+): UseQueryResult<GetIssuesOutput> {
+  const [data, setData] = useState<GetIssuesOutput | undefined>();
+  const [error, setError] = useState<Error | undefined>();
+  const [loading, setLoading] = useState(false);
+
+  const fetch = useCallback(async () => {
+    if (options?.enabled === false) return;
+
+    setLoading(true);
+    setError(undefined);
+
+    try {
+      const result = await kanbotsBoardClient.getIssues(input);
+      setData(result);
+    } catch (err: any) {
+      setError(err);
+    } finally {
+      setLoading(false);
+    }
+  }, [input?.workspacePath, options?.enabled]);
+
+  useEffect(() => {
+    fetch();
+
+    if (options?.refetchInterval) {
+      const interval = setInterval(fetch, options.refetchInterval);
+      return () => clearInterval(interval);
+    }
+  }, [fetch, options?.refetchInterval]);
+
+  return { data, error, loading, refetch: fetch };
+}
+
+/**
+ * React hook for Return cost and run statistics for the Stats & cost modal
+ *
+ * Dependencies (1 primitive, 0 serialized):
+ *   - input?.workspacePath (string - O(1) comparison)
+ */
+export function useGetStats(
+  input: GetStatsInput = {},
+  options?: { enabled?: boolean; refetchInterval?: number }
+): UseQueryResult<GetStatsOutput> {
+  const [data, setData] = useState<GetStatsOutput | undefined>();
+  const [error, setError] = useState<Error | undefined>();
+  const [loading, setLoading] = useState(false);
+
+  const fetch = useCallback(async () => {
+    if (options?.enabled === false) return;
+
+    setLoading(true);
+    setError(undefined);
+
+    try {
+      const result = await kanbotsBoardClient.getStats(input);
+      setData(result);
+    } catch (err: any) {
+      setError(err);
+    } finally {
+      setLoading(false);
+    }
+  }, [input?.workspacePath, options?.enabled]);
+
+  useEffect(() => {
+    fetch();
+
+    if (options?.refetchInterval) {
+      const interval = setInterval(fetch, options.refetchInterval);
+      return () => clearInterval(interval);
+    }
+  }, [fetch, options?.refetchInterval]);
+
+  return { data, error, loading, refetch: fetch };
+}
+
+/**
+ * React hook for List subdirectories in a path (used for folder-picker autocomplete)
+ *
+ * Dependencies (1 primitive, 0 serialized):
+ *   - input?.dirPath (string - O(1) comparison)
+ */
+export function useListDirectory(
+  input: ListDirectoryInput = {},
+  options?: { enabled?: boolean; refetchInterval?: number }
+): UseQueryResult<ListDirectoryOutput> {
+  const [data, setData] = useState<ListDirectoryOutput | undefined>();
+  const [error, setError] = useState<Error | undefined>();
+  const [loading, setLoading] = useState(false);
+
+  const fetch = useCallback(async () => {
+    if (options?.enabled === false) return;
+
+    setLoading(true);
+    setError(undefined);
+
+    try {
+      const result = await kanbotsBoardClient.listDirectory(input);
+      setData(result);
+    } catch (err: any) {
+      setError(err);
+    } finally {
+      setLoading(false);
+    }
+  }, [input?.dirPath, options?.enabled]);
+
+  useEffect(() => {
+    fetch();
+
+    if (options?.refetchInterval) {
+      const interval = setInterval(fetch, options.refetchInterval);
+      return () => clearInterval(interval);
+    }
+  }, [fetch, options?.refetchInterval]);
+
+  return { data, error, loading, refetch: fetch };
+}
+
+/**
+ * React hook for Open the native macOS folder picker dialog and return the selected path
+ */
+export function useOpenFolderDialog(): UseMutationResult<OpenFolderDialogInput, OpenFolderDialogOutput> {
+  const [data, setData] = useState<OpenFolderDialogOutput | undefined>();
+  const [error, setError] = useState<Error | undefined>();
+  const [loading, setLoading] = useState(false);
+
+  const mutate = useCallback(async (input: OpenFolderDialogInput): Promise<OpenFolderDialogOutput> => {
+    setLoading(true);
+    setError(undefined);
+
+    try {
+      const result = await kanbotsBoardClient.openFolderDialog(input);
+      setData(result);
+      return result;
+    } catch (err: any) {
+      setError(err);
+      throw err;
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  return { mutate, data, error, loading };
+}
