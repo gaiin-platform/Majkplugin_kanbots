@@ -278,6 +278,130 @@ export interface PollAgentRunOutput {
   costUsd: number;
 }
 
+export interface ArchivedIssue {
+  id: string;
+  title: string;
+  body: string | null;
+  status: string;
+  priority: string | null;
+  issueType: string | null;
+  createdAt: string;
+  updatedAt: string;
+  archivedAt: string;
+}
+
+export interface ArchiveIssueInput {
+  workspacePath: string;
+  number: number;
+}
+
+export interface ArchiveIssueOutput {
+  ok: boolean;
+  error?: string;
+}
+
+export interface ListArchivedIssuesInput {
+  workspacePath: string;
+}
+
+export interface ListArchivedIssuesOutput {
+  issues: ArchivedIssue[];
+  ok: boolean;
+  error?: string;
+}
+
+export interface UnarchiveIssueInput {
+  workspacePath: string;
+  number: number;
+}
+
+export interface UnarchiveIssueOutput {
+  ok: boolean;
+  error?: string;
+}
+
+export interface SentrySettings {
+  enabled: boolean;
+  orgSlug: string;
+  projectSlug: string;
+  authToken: string;
+  environmentFilter: string;
+  pollInterval: string;
+  lastSync: string;
+}
+
+export interface GetSentrySettingsInput { workspacePath: string; }
+export interface GetSentrySettingsOutput extends SentrySettings { ok: boolean; error?: string; }
+
+export interface SaveSentrySettingsInput {
+  workspacePath: string;
+  enabled?: boolean;
+  orgSlug?: string;
+  projectSlug?: string;
+  authToken?: string;
+  environmentFilter?: string;
+  pollInterval?: string;
+  lastSync?: string;
+}
+export interface SaveSentrySettingsOutput { ok: boolean; error?: string; }
+
+export interface CardTemplate {
+  id: string;
+  name: string;
+  title: string;
+  body: string;
+  labels: string;
+  defaultProvider: string;
+}
+
+export interface GetCardTemplatesInput {
+  workspacePath: string;
+}
+
+export interface GetCardTemplatesOutput {
+  templates: CardTemplate[];
+  ok: boolean;
+  error?: string;
+}
+
+export interface SaveCardTemplatesInput {
+  workspacePath: string;
+  templates: CardTemplate[];
+}
+
+export interface SaveCardTemplatesOutput {
+  ok: boolean;
+  error?: string;
+}
+
+export interface RepoEntry {
+  name: string;
+  path: string;
+  isPrimary: boolean;
+  targetBranch: string;
+}
+
+export interface GetReposInput {
+  workspacePath: string;
+}
+
+export interface GetReposOutput {
+  repos: RepoEntry[];
+  ok: boolean;
+  error?: string;
+}
+
+export interface SaveReposInput {
+  workspacePath: string;
+  repos: RepoEntry[];
+}
+
+export interface SaveReposOutput {
+  ok: boolean;
+  configPath: string;
+  error?: string;
+}
+
 export interface SuccessResponse<T> {
   success: true;
   data: T;

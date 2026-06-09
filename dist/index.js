@@ -468,10 +468,7 @@ function initializeDb(workspacePath) {
     if (!fs.existsSync(kanbotsDir)) {
         fs.mkdirSync(kanbotsDir, { recursive: true });
     }
-    // If DB already exists, nothing to do
-    if (fs.existsSync(dbPath))
-        return;
-    // Create DB with KanBots schema
+    // Create DB with KanBots schema (safe to run on existing DB via CREATE IF NOT EXISTS)
     const db = new better_sqlite3_1.default(dbPath);
     db.exec(`
     PRAGMA journal_mode = WAL;
@@ -518,6 +515,12 @@ function initializeDb(workspacePath) {
 
     CREATE INDEX IF NOT EXISTS idx_agent_events_run ON agent_events(agent_run_id);
   `);
+    // ── Migration: add archived_at column if it doesn't exist yet ──
+    // This runs every time so existing databases get the column too.
+    const cols = db.prepare("PRAGMA table_info(local_issues)").all();
+    if (!cols.some(c => c.name === 'archived_at')) {
+        db.exec(`ALTER TABLE local_issues ADD COLUMN archived_at TEXT`);
+    }
     db.close();
 }
 /**
@@ -576,6 +579,7 @@ function readIssuesFromDb(workspacePath) {
              created_at, updated_at
       FROM local_issues
       WHERE state != 'closed'
+        AND (archived_at IS NULL OR archived_at = '')
       ORDER BY number DESC
     `).all();
         db.close();
@@ -1217,6 +1221,175 @@ const plugin = (0, plugin_kit_1.definePlugin)('kanbots-board', 'KanBots Board', 
         }
         catch (err) {
             ctx.logger.error(`deleteIssue error: ${String(err)}`);
+            return { ok: false, error: String(err) };
+        }
+    },
+    tags: ['kanbots', 'issues']
+})
+    // ── archiveIssue ──────────────────────────────────────────────────────────
+    .function('archiveIssue', {
+    description: 'Archive an issue — hides it from the board and stores archived_at timestamp',
+    input: {
+        type: 'object',
+        properties: {
+            workspacePath: { type: 'string' },
+            number: { type: 'number' },
+        },
+        required: ['workspacePath', 'number'],
+        additionalProperties: false
+    },
+    output: {
+        type: 'object',
+        properties: {
+            ok: { type: 'boolean' },
+            error: { type: 'string' }
+        },
+        required: ['ok']
+    },
+    handler: async (input, ctx) => {
+        const wsPath = input.workspacePath;
+        const dbPath = path.join(wsPath, '.kanbots', 'db.sqlite');
+        if (!fs.existsSync(dbPath))
+            return { ok: false, error: `Database not found at ${dbPath}` };
+        try {
+            const db = new better_sqlite3_1.default(dbPath, { fileMustExist: true });
+            try {
+                db.pragma('wal_checkpoint(PASSIVE)');
+            }
+            catch { /* ignore */ }
+            const now = new Date().toISOString();
+            db.prepare(`UPDATE local_issues SET archived_at = ?, updated_at = ? WHERE number = ?`)
+                .run(now, now, input.number);
+            db.close();
+            ctx.logger.info(`Archived issue #${input.number}`);
+            return { ok: true };
+        }
+        catch (err) {
+            ctx.logger.error(`archiveIssue error: ${String(err)}`);
+            return { ok: false, error: String(err) };
+        }
+    },
+    tags: ['kanbots', 'issues']
+})
+    // ── listArchivedIssues ────────────────────────────────────────────────────
+    .function('listArchivedIssues', {
+    description: 'Return all archived issues for the Archive modal',
+    input: {
+        type: 'object',
+        properties: { workspacePath: { type: 'string' } },
+        required: ['workspacePath'],
+        additionalProperties: false
+    },
+    output: {
+        type: 'object',
+        properties: {
+            issues: { type: 'array' },
+            ok: { type: 'boolean' },
+            error: { type: 'string' }
+        },
+        required: ['issues', 'ok']
+    },
+    handler: async (input, ctx) => {
+        const wsPath = input.workspacePath;
+        const dbPath = path.join(wsPath, '.kanbots', 'db.sqlite');
+        if (!fs.existsSync(dbPath))
+            return { issues: [], ok: true };
+        try {
+            const db = new better_sqlite3_1.default(dbPath, { fileMustExist: true });
+            try {
+                db.pragma('wal_checkpoint(PASSIVE)');
+            }
+            catch { /* ignore */ }
+            const rows = db.prepare(`
+          SELECT number, title, body, state, labels, author_login,
+                 created_at, updated_at, archived_at
+          FROM local_issues
+          WHERE archived_at IS NOT NULL AND archived_at != ''
+          ORDER BY archived_at DESC
+        `).all();
+            db.close();
+            const issues = rows.map(row => {
+                let labels = [];
+                try {
+                    labels = JSON.parse(row.labels);
+                }
+                catch { /* ignore */ }
+                return {
+                    id: String(row.number),
+                    title: row.title,
+                    body: row.body || null,
+                    status: (labels.find(l => l.startsWith('status:'))?.slice(7)) ?? 'todo',
+                    priority: (labels.find(l => l.startsWith('priority:'))?.slice(9)) ?? null,
+                    issueType: (labels.find(l => l.startsWith('type:'))?.slice(5)) ?? null,
+                    createdAt: row.created_at,
+                    updatedAt: row.updated_at,
+                    archivedAt: row.archived_at,
+                };
+            });
+            ctx.logger.info(`listArchivedIssues: ${issues.length} archived issues`);
+            return { issues, ok: true };
+        }
+        catch (err) {
+            ctx.logger.error(`listArchivedIssues error: ${String(err)}`);
+            return { issues: [], ok: false, error: String(err) };
+        }
+    },
+    tags: ['kanbots', 'issues']
+})
+    // ── unarchiveIssue ────────────────────────────────────────────────────────
+    .function('unarchiveIssue', {
+    description: 'Unarchive an issue — moves it back to TODO column on the board',
+    input: {
+        type: 'object',
+        properties: {
+            workspacePath: { type: 'string' },
+            number: { type: 'number' },
+        },
+        required: ['workspacePath', 'number'],
+        additionalProperties: false
+    },
+    output: {
+        type: 'object',
+        properties: {
+            ok: { type: 'boolean' },
+            error: { type: 'string' }
+        },
+        required: ['ok']
+    },
+    handler: async (input, ctx) => {
+        const wsPath = input.workspacePath;
+        const dbPath = path.join(wsPath, '.kanbots', 'db.sqlite');
+        if (!fs.existsSync(dbPath))
+            return { ok: false, error: `Database not found at ${dbPath}` };
+        try {
+            const db = new better_sqlite3_1.default(dbPath, { fileMustExist: true });
+            try {
+                db.pragma('wal_checkpoint(PASSIVE)');
+            }
+            catch { /* ignore */ }
+            const num = input.number;
+            const now = new Date().toISOString();
+            // Clear archived_at and reset status to 'todo' in labels
+            const row = db.prepare('SELECT labels FROM local_issues WHERE number = ?').get(num);
+            if (!row) {
+                db.close();
+                return { ok: false, error: `Issue #${num} not found` };
+            }
+            let labels = [];
+            try {
+                labels = JSON.parse(row.labels);
+            }
+            catch { /* ignore */ }
+            labels = labels.filter(l => !l.startsWith('status:'));
+            labels.push('status:todo');
+            db.prepare(`UPDATE local_issues SET archived_at = NULL, labels = ?, updated_at = ? WHERE number = ?`)
+                .run(JSON.stringify(labels), now, num);
+            db.close();
+            ctx.logger.info(`Unarchived issue #${num} → todo`);
+            return { ok: true };
+        }
+        catch (err) {
+            ctx.logger.error(`unarchiveIssue error: ${String(err)}`);
             return { ok: false, error: String(err) };
         }
     },
@@ -1917,7 +2090,380 @@ const plugin = (0, plugin_kit_1.definePlugin)('kanbots-board', 'KanBots Board', 
     },
     tags: ['kanbots', 'tweaks']
 })
+    // ── getSentrySettings ─────────────────────────────────────────────────────
+    .function('getSentrySettings', {
+    description: 'Read Sentry integration settings from .kanbots/config.json for a workspace.',
+    input: {
+        type: 'object',
+        properties: { workspacePath: { type: 'string' } },
+        required: ['workspacePath'],
+        additionalProperties: false
+    },
+    output: {
+        type: 'object',
+        properties: {
+            enabled: { type: 'boolean' },
+            orgSlug: { type: 'string' },
+            projectSlug: { type: 'string' },
+            authToken: { type: 'string' },
+            environmentFilter: { type: 'string' },
+            pollInterval: { type: 'string' },
+            lastSync: { type: 'string' },
+            ok: { type: 'boolean' },
+            error: { type: 'string' }
+        },
+        required: ['enabled', 'orgSlug', 'projectSlug', 'authToken', 'environmentFilter', 'pollInterval', 'lastSync', 'ok']
+    },
+    handler: async (input, ctx) => {
+        const wsPath = input.workspacePath;
+        const defaults = { enabled: false, orgSlug: '', projectSlug: '', authToken: '', environmentFilter: 'production', pollInterval: 'Every 5 minutes', lastSync: 'never', ok: true };
+        if (!wsPath)
+            return defaults;
+        const configPath = path.join(wsPath, '.kanbots', 'config.json');
+        try {
+            if (!fs.existsSync(configPath))
+                return defaults;
+            const cfg = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+            const s = (cfg.sentryIntegration ?? {});
+            return {
+                ok: true,
+                enabled: typeof s.enabled === 'boolean' ? s.enabled : false,
+                orgSlug: typeof s.orgSlug === 'string' ? s.orgSlug : '',
+                projectSlug: typeof s.projectSlug === 'string' ? s.projectSlug : '',
+                authToken: typeof s.authToken === 'string' ? s.authToken : '',
+                environmentFilter: typeof s.environmentFilter === 'string' ? s.environmentFilter : 'production',
+                pollInterval: typeof s.pollInterval === 'string' ? s.pollInterval : 'Every 5 minutes',
+                lastSync: typeof s.lastSync === 'string' ? s.lastSync : 'never',
+            };
+        }
+        catch (err) {
+            ctx.logger.error(`getSentrySettings error: ${String(err)}`);
+            return { ...defaults, ok: false, error: String(err) };
+        }
+    },
+    tags: ['kanbots', 'settings']
+})
+    // ── saveSentrySettings ────────────────────────────────────────────────────
+    .function('saveSentrySettings', {
+    description: 'Save Sentry integration settings to .kanbots/config.json for a workspace.',
+    input: {
+        type: 'object',
+        properties: {
+            workspacePath: { type: 'string' },
+            enabled: { type: 'boolean' },
+            orgSlug: { type: 'string' },
+            projectSlug: { type: 'string' },
+            authToken: { type: 'string' },
+            environmentFilter: { type: 'string' },
+            pollInterval: { type: 'string' },
+            lastSync: { type: 'string' },
+        },
+        required: ['workspacePath'],
+        additionalProperties: false
+    },
+    output: {
+        type: 'object',
+        properties: { ok: { type: 'boolean' }, error: { type: 'string' } },
+        required: ['ok']
+    },
+    handler: async (input, ctx) => {
+        const wsPath = input.workspacePath;
+        if (!wsPath)
+            return { ok: false, error: 'No workspace path' };
+        const kanbotsDir = path.join(wsPath, '.kanbots');
+        const configPath = path.join(kanbotsDir, 'config.json');
+        try {
+            if (!fs.existsSync(kanbotsDir))
+                fs.mkdirSync(kanbotsDir, { recursive: true });
+            let cfg = {};
+            if (fs.existsSync(configPath)) {
+                try {
+                    cfg = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+                }
+                catch { /* start fresh */ }
+            }
+            const existing = (cfg.sentryIntegration ?? {});
+            cfg.sentryIntegration = {
+                ...existing,
+                ...(input.enabled !== undefined ? { enabled: input.enabled } : {}),
+                ...(input.orgSlug !== undefined ? { orgSlug: input.orgSlug } : {}),
+                ...(input.projectSlug !== undefined ? { projectSlug: input.projectSlug } : {}),
+                ...(input.authToken !== undefined ? { authToken: input.authToken } : {}),
+                ...(input.environmentFilter !== undefined ? { environmentFilter: input.environmentFilter } : {}),
+                ...(input.pollInterval !== undefined ? { pollInterval: input.pollInterval } : {}),
+                ...(input.lastSync !== undefined ? { lastSync: input.lastSync } : {}),
+            };
+            fs.writeFileSync(configPath, JSON.stringify(cfg, null, 2), 'utf8');
+            ctx.logger.info(`saveSentrySettings: saved to ${configPath}`);
+            return { ok: true };
+        }
+        catch (err) {
+            ctx.logger.error(`saveSentrySettings error: ${String(err)}`);
+            return { ok: false, error: String(err) };
+        }
+    },
+    tags: ['kanbots', 'settings']
+})
+    // ── getCardTemplates ──────────────────────────────────────────────────────
+    .function('getCardTemplates', {
+    description: 'Read card templates from .kanbots/config.json for a workspace.',
+    input: {
+        type: 'object',
+        properties: { workspacePath: { type: 'string' } },
+        required: ['workspacePath'],
+        additionalProperties: false
+    },
+    output: {
+        type: 'object',
+        properties: {
+            templates: {
+                type: 'array',
+                items: {
+                    type: 'object',
+                    properties: {
+                        id: { type: 'string' },
+                        name: { type: 'string' },
+                        title: { type: 'string' },
+                        body: { type: 'string' },
+                        labels: { type: 'string' },
+                        defaultProvider: { type: 'string' },
+                    },
+                    required: ['id', 'name', 'title', 'body', 'labels', 'defaultProvider']
+                }
+            },
+            ok: { type: 'boolean' },
+            error: { type: 'string' }
+        },
+        required: ['templates', 'ok']
+    },
+    handler: async (input, ctx) => {
+        const wsPath = input.workspacePath;
+        if (!wsPath)
+            return { templates: [], ok: false, error: 'No workspace path' };
+        const configPath = path.join(wsPath, '.kanbots', 'config.json');
+        try {
+            if (!fs.existsSync(configPath))
+                return { templates: [], ok: true };
+            const cfg = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+            const templates = Array.isArray(cfg.cardTemplates) ? cfg.cardTemplates : [];
+            ctx.logger.info(`getCardTemplates: returning ${templates.length} templates`);
+            return { templates, ok: true };
+        }
+        catch (err) {
+            ctx.logger.error(`getCardTemplates error: ${String(err)}`);
+            return { templates: [], ok: false, error: String(err) };
+        }
+    },
+    tags: ['kanbots', 'cardtemplates']
+})
+    // ── saveCardTemplates ─────────────────────────────────────────────────────
+    .function('saveCardTemplates', {
+    description: 'Save card templates to .kanbots/config.json for a workspace.',
+    input: {
+        type: 'object',
+        properties: {
+            workspacePath: { type: 'string' },
+            templates: {
+                type: 'array',
+                items: {
+                    type: 'object',
+                    properties: {
+                        id: { type: 'string' },
+                        name: { type: 'string' },
+                        title: { type: 'string' },
+                        body: { type: 'string' },
+                        labels: { type: 'string' },
+                        defaultProvider: { type: 'string' },
+                    },
+                    required: ['id', 'name', 'title', 'body', 'labels', 'defaultProvider']
+                }
+            }
+        },
+        required: ['workspacePath', 'templates'],
+        additionalProperties: false
+    },
+    output: {
+        type: 'object',
+        properties: {
+            ok: { type: 'boolean' },
+            error: { type: 'string' }
+        },
+        required: ['ok']
+    },
+    handler: async (input, ctx) => {
+        const wsPath = input.workspacePath;
+        if (!wsPath)
+            return { ok: false, error: 'No workspace path' };
+        const kanbotsDir = path.join(wsPath, '.kanbots');
+        const configPath = path.join(kanbotsDir, 'config.json');
+        try {
+            if (!fs.existsSync(kanbotsDir))
+                fs.mkdirSync(kanbotsDir, { recursive: true });
+            let cfg = {};
+            if (fs.existsSync(configPath)) {
+                try {
+                    cfg = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+                }
+                catch { /* start fresh */ }
+            }
+            cfg.cardTemplates = input.templates;
+            fs.writeFileSync(configPath, JSON.stringify(cfg, null, 2), 'utf8');
+            ctx.logger.info(`saveCardTemplates: saved ${input.templates.length} templates`);
+            return { ok: true };
+        }
+        catch (err) {
+            ctx.logger.error(`saveCardTemplates error: ${String(err)}`);
+            return { ok: false, error: String(err) };
+        }
+    },
+    tags: ['kanbots', 'cardtemplates']
+})
+    // ── getRepos ──────────────────────────────────────────────────────────────
+    .function('getRepos', {
+    description: 'Read the repos list from .kanbots/config.json. Auto-seeds with the current workspace and all previously opened workspaces.',
+    input: {
+        type: 'object',
+        properties: { workspacePath: { type: 'string' } },
+        required: ['workspacePath'],
+        additionalProperties: false
+    },
+    output: {
+        type: 'object',
+        properties: {
+            repos: {
+                type: 'array',
+                items: {
+                    type: 'object',
+                    properties: {
+                        name: { type: 'string' },
+                        path: { type: 'string' },
+                        isPrimary: { type: 'boolean' },
+                        targetBranch: { type: 'string' },
+                    },
+                    required: ['name', 'path', 'isPrimary', 'targetBranch']
+                }
+            },
+            ok: { type: 'boolean' },
+            error: { type: 'string' }
+        },
+        required: ['repos', 'ok']
+    },
+    handler: async (input, ctx) => {
+        const wsPath = input.workspacePath;
+        if (!wsPath)
+            return { repos: [], ok: false, error: 'No workspace path' };
+        const kanbotsDir = path.join(wsPath, '.kanbots');
+        const configPath = path.join(kanbotsDir, 'config.json');
+        // Read existing config
+        let cfg = {};
+        if (fs.existsSync(configPath)) {
+            try {
+                cfg = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+            }
+            catch { /* ignore */ }
+        }
+        let repos = [];
+        if (Array.isArray(cfg.repos)) {
+            repos = cfg.repos;
+        }
+        // Auto-seed: ensure the current workspace is in the list as primary
+        const hasCurrentWs = repos.some(r => r.path === wsPath);
+        if (!hasCurrentWs) {
+            // If no repos yet, add current workspace as primary
+            const hasPrimary = repos.some(r => r.isPrimary);
+            repos = [
+                { name: path.basename(wsPath), path: wsPath, isPrimary: !hasPrimary, targetBranch: 'main' },
+                ...repos,
+            ];
+        }
+        else if (!repos.some(r => r.isPrimary)) {
+            // Ensure at least one primary — give it to the current workspace entry
+            repos = repos.map(r => r.path === wsPath ? { ...r, isPrimary: true } : r);
+        }
+        // Auto-seed: pull in any previously opened workspaces from global state
+        const wsState = readWorkspaceState();
+        for (const recentPath of wsState.recents) {
+            if (!repos.some(r => r.path === recentPath)) {
+                repos.push({ name: path.basename(recentPath), path: recentPath, isPrimary: false, targetBranch: 'main' });
+            }
+        }
+        ctx.logger.info(`getRepos: returning ${repos.length} repos for ${wsPath}`);
+        return { repos, ok: true };
+    },
+    tags: ['kanbots', 'repos']
+})
+    // ── saveRepos ─────────────────────────────────────────────────────────────
+    .function('saveRepos', {
+    description: 'Save the repos list to .kanbots/config.json for a workspace.',
+    input: {
+        type: 'object',
+        properties: {
+            workspacePath: { type: 'string' },
+            repos: {
+                type: 'array',
+                items: {
+                    type: 'object',
+                    properties: {
+                        name: { type: 'string' },
+                        path: { type: 'string' },
+                        isPrimary: { type: 'boolean' },
+                        targetBranch: { type: 'string' },
+                    },
+                    required: ['name', 'path', 'isPrimary', 'targetBranch']
+                }
+            }
+        },
+        required: ['workspacePath', 'repos'],
+        additionalProperties: false
+    },
+    output: {
+        type: 'object',
+        properties: {
+            ok: { type: 'boolean' },
+            configPath: { type: 'string' },
+            error: { type: 'string' }
+        },
+        required: ['ok', 'configPath']
+    },
+    handler: async (input, ctx) => {
+        const wsPath = input.workspacePath;
+        if (!wsPath)
+            return { ok: false, configPath: '', error: 'No workspace path' };
+        const kanbotsDir = path.join(wsPath, '.kanbots');
+        const configPath = path.join(kanbotsDir, 'config.json');
+        try {
+            if (!fs.existsSync(kanbotsDir))
+                fs.mkdirSync(kanbotsDir, { recursive: true });
+            let cfg = {};
+            if (fs.existsSync(configPath)) {
+                try {
+                    cfg = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+                }
+                catch { /* start fresh */ }
+            }
+            cfg.repos = input.repos;
+            fs.writeFileSync(configPath, JSON.stringify(cfg, null, 2), 'utf8');
+            ctx.logger.info(`saveRepos: saved ${input.repos.length} repos to ${configPath}`);
+            return { ok: true, configPath };
+        }
+        catch (err) {
+            ctx.logger.error(`saveRepos error: ${String(err)}`);
+            return { ok: false, configPath, error: String(err) };
+        }
+    },
+    tags: ['kanbots', 'repos']
+})
     // ── dispatchAgent ─────────────────────────────────────────────────────────
+    //
+    // Real agentic loop with tools:
+    //   read_file   — read any file inside workspacePath
+    //   write_file  — create/overwrite a file inside workspacePath
+    //   list_dir    — list directory contents
+    //   bash_exec   — run a shell command inside workspacePath (timeout 30 s)
+    //
+    // The loop runs until the model returns stop_reason='end_turn' (no tool call)
+    // or hits MAX_AGENT_TURNS as a safety limit.
+    // ─────────────────────────────────────────────────────────────────────────
     .function('dispatchAgent', {
     description: 'Dispatch an AI agent to work on an issue. Returns a runId immediately (non-blocking). Poll with pollAgentRun to stream results.',
     input: {
@@ -1947,77 +2493,192 @@ const plugin = (0, plugin_kit_1.definePlugin)('kanbots-board', 'KanBots Board', 
         const body = input.body || '';
         const runId = crypto.randomUUID();
         const run = {
-            runId,
-            issueNumber,
-            workspacePath,
-            status: 'running',
-            lines: [],
-            startedAt: Date.now(),
-            elapsedMs: 0,
-            costUsd: 0,
+            runId, issueNumber, workspacePath,
+            status: 'running', lines: [], startedAt: Date.now(), elapsedMs: 0, costUsd: 0,
         };
         activeRuns.set(runId, run);
         const pushLine = (type, content) => {
-            const line = { type, content, timestamp: Date.now() };
-            run.lines.push(line);
+            run.lines.push({ type, content, timestamp: Date.now() });
             if (run.lines.length > MAX_RING_BUFFER)
                 run.lines.shift();
             run.elapsedMs = Date.now() - run.startedAt;
         };
         // Immediately move issue to inProgress in the DB
         updateIssueStatusInDb(workspacePath, issueNumber, 'inProgress');
-        // Fire-and-forget: run the agent in the background
+        // ── Tool definitions ────────────────────────────────────────────────
+        const AGENT_TOOLS = [
+            {
+                name: 'read_file',
+                description: 'Read the full contents of a file. Path must be relative to the workspace root or absolute.',
+                parameters: {
+                    type: 'object',
+                    properties: {
+                        path: { type: 'string', description: 'File path (relative to workspace or absolute)' }
+                    },
+                    required: ['path']
+                }
+            },
+            {
+                name: 'write_file',
+                description: 'Write (create or overwrite) a file with the given content. Creates parent directories if needed.',
+                parameters: {
+                    type: 'object',
+                    properties: {
+                        path: { type: 'string', description: 'File path (relative to workspace or absolute)' },
+                        content: { type: 'string', description: 'Full file content to write' }
+                    },
+                    required: ['path', 'content']
+                }
+            },
+            {
+                name: 'list_dir',
+                description: 'List the contents of a directory.',
+                parameters: {
+                    type: 'object',
+                    properties: {
+                        path: { type: 'string', description: 'Directory path (relative to workspace or absolute). Defaults to workspace root.' }
+                    },
+                    required: []
+                }
+            },
+            {
+                name: 'bash_exec',
+                description: 'Run a bash command in the workspace directory. Timeout is 30 seconds. Use for running tests, installing packages, etc.',
+                parameters: {
+                    type: 'object',
+                    properties: {
+                        command: { type: 'string', description: 'Shell command to execute' }
+                    },
+                    required: ['command']
+                }
+            },
+        ];
+        // ── Tool executor ───────────────────────────────────────────────────
+        function resolvePath(p) {
+            if (path.isAbsolute(p))
+                return p;
+            return path.join(workspacePath, p);
+        }
+        function executeTool(name, args) {
+            try {
+                if (name === 'read_file') {
+                    const abs = resolvePath(args.path);
+                    if (!fs.existsSync(abs))
+                        return `ERROR: file not found: ${args.path}`;
+                    const content = fs.readFileSync(abs, 'utf8');
+                    return `SUCCESS: read ${content.length} chars from ${args.path}\n---\n${content}`;
+                }
+                if (name === 'write_file') {
+                    const abs = resolvePath(args.path);
+                    fs.mkdirSync(path.dirname(abs), { recursive: true });
+                    fs.writeFileSync(abs, args.content, 'utf8');
+                    return `SUCCESS: wrote ${fs.statSync(abs).size} bytes to ${args.path}. File now exists on disk.`;
+                }
+                if (name === 'list_dir') {
+                    const dir = args.path ? resolvePath(args.path) : workspacePath;
+                    if (!fs.existsSync(dir))
+                        return `ERROR: directory not found: ${args.path || '.'}`;
+                    const entries = fs.readdirSync(dir, { withFileTypes: true });
+                    const lines = entries.map(e => `${e.isDirectory() ? '[dir]' : '[file]'} ${e.name}`);
+                    return `SUCCESS: listed ${lines.length} entries in ${args.path || '.'}\n${lines.join('\n') || '(empty directory)'}`;
+                }
+                if (name === 'bash_exec') {
+                    const output = (0, child_process_1.execSync)(args.command, {
+                        cwd: workspacePath, timeout: 30000,
+                        encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe']
+                    });
+                    return `SUCCESS (exit 0): ${output.trim() || '(command produced no output)'}`;
+                }
+                return `ERROR: unknown tool "${name}"`;
+            }
+            catch (err) {
+                const msg = err instanceof Error ? err.message : String(err);
+                const ex = err;
+                const stdout = typeof ex.stdout === 'string' && ex.stdout ? `\nstdout: ${ex.stdout.trim()}` : '';
+                const stderr = typeof ex.stderr === 'string' && ex.stderr ? `\nstderr: ${ex.stderr.trim()}` : '';
+                return `ERROR: ${msg}${stdout}${stderr}`;
+            }
+        }
+        // ── Agentic loop (fire-and-forget) ──────────────────────────────────
+        const MAX_AGENT_TURNS = 20;
         (async () => {
             try {
                 const llm = ctx.majk.ai.getDefaultLLM();
                 ctx.logger.info(`dispatchAgent: using provider=${llm.provider} model=${llm.model}`);
+                pushLine('status', `▶ Starting — provider: ${llm.provider}, model: ${llm.model}`);
                 const systemPrompt = [
-                    'You are an AI software engineer working on a task.',
-                    `Workspace: ${workspacePath}`,
-                    'Complete the task described in the user message.',
-                    'Be concise and thorough. Describe what you are doing as you go.',
+                    'You are an AI software engineer with tools to read, write, and run code.',
+                    `Workspace root: ${workspacePath}`,
+                    '',
+                    'TOOL RULES (follow exactly):',
+                    '1. To create or update a file, ALWAYS use write_file. Pass the full file content.',
+                    '2. write_file automatically creates parent directories — do NOT run mkdir first.',
+                    '3. After each tool call you will receive a result starting with SUCCESS or ERROR.',
+                    '   SUCCESS means the operation completed. Move on to the next step immediately.',
+                    '   ERROR means something went wrong — try a different approach.',
+                    '4. Do NOT use bash_exec to create files or directories — use write_file.',
+                    '5. Use bash_exec only to run tests, linters, or commands that produce output.',
+                    '6. When all acceptance criteria are met, respond with a plain-text summary and stop calling tools.',
+                    '',
+                    'IMPORTANT: Do not repeat the same tool call more than once if it already returned SUCCESS.',
                 ].join('\n');
                 const messages = [
                     { role: 'user', content: `Task #${issueNumber}: ${title}\n\n${body}` }
                 ];
-                pushLine('status', `▶ Starting — provider: ${llm.provider}, model: ${llm.model}`);
-                const stream = llm.promptStream({ messages, system: systemPrompt, maxTokens: 8192 });
-                for await (const chunk of stream) {
+                let turn = 0;
+                while (turn < MAX_AGENT_TURNS) {
+                    turn++;
                     if (run.status !== 'running')
-                        break; // cancelled externally
-                    if (chunk.type === 'content_delta' && chunk.content) {
-                        // Accumulate text deltas into a single flowing line
-                        const last = run.lines[run.lines.length - 1];
-                        if (last && last.type === 'text') {
-                            last.content += chunk.content;
-                        }
-                        else {
-                            pushLine('text', chunk.content);
-                        }
+                        break;
+                    // Call the model
+                    const result = await llm.functionCall({
+                        messages,
+                        system: systemPrompt,
+                        maxTokens: 4096,
+                        functions: AGENT_TOOLS,
+                        functionCall: 'auto',
+                    });
+                    // Accumulate cost
+                    if (result.usage) {
+                        run.costUsd += (result.usage.inputTokens * 3 + result.usage.outputTokens * 15) / 1000000;
                     }
-                    else if (chunk.type === 'message_end' && chunk.message) {
-                        // extract cost from usage — API returns camelCase inputTokens/outputTokens
-                        const usage = chunk.message.usage;
-                        if (usage) {
-                            const inTok = usage.inputTokens || usage.input_tokens || 0;
-                            const outTok = usage.outputTokens || usage.output_tokens || 0;
-                            // Approximate cost: Claude Sonnet ~$3/M in, ~$15/M out
-                            run.costUsd += (inTok * 3 + outTok * 15) / 1000000;
-                        }
+                    const fc = result.functionCall;
+                    if (fc) {
+                        // Model wants to call a tool
+                        pushLine('tool_use', `⚙ ${fc.name}(${JSON.stringify(fc.arguments)})`);
+                        ctx.logger.info(`dispatchAgent turn ${turn}: tool_use ${fc.name}`);
+                        const toolResult = executeTool(fc.name, fc.arguments);
+                        pushLine('tool_result', `↩ ${toolResult.slice(0, 500)}${toolResult.length > 500 ? '…' : ''}`);
+                        // Add this turn to conversation history so the model can continue
+                        // Include any text the model produced before the tool call
+                        const assistantText = result.content?.trim() || `[called ${fc.name}]`;
+                        messages.push({ role: 'assistant', content: assistantText });
+                        messages.push({
+                            role: 'user',
+                            content: `Tool result for ${fc.name}:\n${toolResult}\n\nContinue with the next step.`,
+                        });
                     }
+                    else {
+                        // Model is done — no tool call means end_turn
+                        if (result.content) {
+                            pushLine('text', result.content);
+                        }
+                        break;
+                    }
+                }
+                if (turn >= MAX_AGENT_TURNS) {
+                    pushLine('status', `⚠ Reached ${MAX_AGENT_TURNS}-turn limit — stopping`);
                 }
                 run.status = 'done';
                 run.elapsedMs = Date.now() - run.startedAt;
-                // Auto-move card to REVIEW in the DB when agent finishes
                 updateIssueStatusInDb(workspacePath, issueNumber, 'review');
                 pushLine('status', `✓ Done — ${(run.elapsedMs / 1000).toFixed(1)}s | $${run.costUsd.toFixed(4)} | moved to REVIEW`);
-                ctx.logger.info(`dispatchAgent: run ${runId} completed for issue #${issueNumber}`);
+                ctx.logger.info(`dispatchAgent: run ${runId} completed in ${turn} turn(s)`);
             }
             catch (err) {
                 run.status = 'error';
                 run.errorMsg = String(err);
                 run.elapsedMs = Date.now() - run.startedAt;
-                // Keep in inProgress with error badge — do not move column
                 pushLine('error', `✖ Error: ${String(err)}`);
                 ctx.logger.error(`dispatchAgent: run ${runId} error: ${String(err)}`);
             }

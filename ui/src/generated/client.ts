@@ -56,7 +56,25 @@ import type {
   DispatchAgentInput,
   DispatchAgentOutput,
   PollAgentRunInput,
-  PollAgentRunOutput
+  PollAgentRunOutput,
+  ArchiveIssueInput,
+  ArchiveIssueOutput,
+  ListArchivedIssuesInput,
+  ListArchivedIssuesOutput,
+  UnarchiveIssueInput,
+  UnarchiveIssueOutput,
+  GetReposInput,
+  GetReposOutput,
+  SaveReposInput,
+  SaveReposOutput,
+  GetCardTemplatesInput,
+  GetCardTemplatesOutput,
+  SaveCardTemplatesInput,
+  SaveCardTemplatesOutput,
+  GetSentrySettingsInput,
+  GetSentrySettingsOutput,
+  SaveSentrySettingsInput,
+  SaveSentrySettingsOutput
 } from './types';
 
 export class KanbotsBoardClient {
@@ -275,6 +293,57 @@ export class KanbotsBoardClient {
    */
   async pollAgentRun(input: PollAgentRunInput): Promise<PollAgentRunOutput> {
     return this.request<PollAgentRunInput, PollAgentRunOutput>('pollAgentRun', input);
+  }
+
+  /**
+   * Archive an issue — hides it from the board, stores archived_at timestamp
+   */
+  async archiveIssue(input: ArchiveIssueInput): Promise<ArchiveIssueOutput> {
+    return this.request<ArchiveIssueInput, ArchiveIssueOutput>('archiveIssue', input);
+  }
+
+  /**
+   * Return all archived issues for the Archive modal
+   */
+  async listArchivedIssues(input: ListArchivedIssuesInput): Promise<ListArchivedIssuesOutput> {
+    return this.request<ListArchivedIssuesInput, ListArchivedIssuesOutput>('listArchivedIssues', input);
+  }
+
+  /**
+   * Unarchive an issue — moves it back to TODO column on the board
+   */
+  async unarchiveIssue(input: UnarchiveIssueInput): Promise<UnarchiveIssueOutput> {
+    return this.request<UnarchiveIssueInput, UnarchiveIssueOutput>('unarchiveIssue', input);
+  }
+
+  /**
+   * Get repos list from .kanbots/config.json (auto-seeded from workspace + recents)
+   */
+  async getRepos(input: GetReposInput): Promise<GetReposOutput> {
+    return this.request<GetReposInput, GetReposOutput>('getRepos', input);
+  }
+
+  /**
+   * Save repos list to .kanbots/config.json
+   */
+  async saveRepos(input: SaveReposInput): Promise<SaveReposOutput> {
+    return this.request<SaveReposInput, SaveReposOutput>('saveRepos', input);
+  }
+
+  async getCardTemplates(input: GetCardTemplatesInput): Promise<GetCardTemplatesOutput> {
+    return this.request<GetCardTemplatesInput, GetCardTemplatesOutput>('getCardTemplates', input);
+  }
+
+  async saveCardTemplates(input: SaveCardTemplatesInput): Promise<SaveCardTemplatesOutput> {
+    return this.request<SaveCardTemplatesInput, SaveCardTemplatesOutput>('saveCardTemplates', input);
+  }
+
+  async getSentrySettings(input: GetSentrySettingsInput): Promise<GetSentrySettingsOutput> {
+    return this.request<GetSentrySettingsInput, GetSentrySettingsOutput>('getSentrySettings', input);
+  }
+
+  async saveSentrySettings(input: SaveSentrySettingsInput): Promise<SaveSentrySettingsOutput> {
+    return this.request<SaveSentrySettingsInput, SaveSentrySettingsOutput>('saveSentrySettings', input);
   }
 }
 

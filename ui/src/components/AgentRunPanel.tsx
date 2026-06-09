@@ -252,7 +252,7 @@ export function AgentRunPanel({ runId, issueTitle, onApprove, onRetry, onClose, 
                 cursor: 'pointer',
               }}
             >
-              ✓ Approve &amp; Promote to Review
+              ✓ Approve &amp; Mark Done
             </button>
           )}
           {hasError && onRetry && (

@@ -66,7 +66,25 @@ import type {
   DispatchAgentInput,
   DispatchAgentOutput,
   PollAgentRunInput,
-  PollAgentRunOutput
+  PollAgentRunOutput,
+  ArchiveIssueInput,
+  ArchiveIssueOutput,
+  ListArchivedIssuesInput,
+  ListArchivedIssuesOutput,
+  UnarchiveIssueInput,
+  UnarchiveIssueOutput,
+  GetReposInput,
+  GetReposOutput,
+  SaveReposInput,
+  SaveReposOutput,
+  GetCardTemplatesInput,
+  GetCardTemplatesOutput,
+  SaveCardTemplatesInput,
+  SaveCardTemplatesOutput,
+  GetSentrySettingsInput,
+  GetSentrySettingsOutput,
+  SaveSentrySettingsInput,
+  SaveSentrySettingsOutput
 } from './types';
 
 export interface UseQueryResult<T> {
@@ -983,6 +1001,277 @@ export function usePollAgentRun(): UseMutationResult<PollAgentRunInput, PollAgen
 
     try {
       const result = await kanbotsBoardClient.pollAgentRun(input);
+      setData(result);
+      return result;
+    } catch (err: any) {
+      setError(err);
+      throw err;
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  return { mutate, data, error, loading };
+}
+
+/**
+ * React hook for archiving an issue (removes from board, stores archived_at)
+ */
+export function useArchiveIssue(): UseMutationResult<ArchiveIssueInput, ArchiveIssueOutput> {
+  const [data, setData] = useState<ArchiveIssueOutput | undefined>();
+  const [error, setError] = useState<Error | undefined>();
+  const [loading, setLoading] = useState(false);
+
+  const mutate = useCallback(async (input: ArchiveIssueInput): Promise<ArchiveIssueOutput> => {
+    setLoading(true);
+    setError(undefined);
+    try {
+      const result = await kanbotsBoardClient.archiveIssue(input);
+      setData(result);
+      return result;
+    } catch (err: any) {
+      setError(err);
+      throw err;
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  return { mutate, data, error, loading };
+}
+
+/**
+ * React hook for listing archived issues
+ */
+export function useListArchivedIssues(
+  input: ListArchivedIssuesInput,
+  options: { refetchInterval?: number } = {}
+): UseQueryResult<ListArchivedIssuesOutput> {
+  const [data, setData] = useState<ListArchivedIssuesOutput | undefined>();
+  const [error, setError] = useState<Error | undefined>();
+  const [loading, setLoading] = useState(true);
+  const workspacePath = input.workspacePath;
+
+  const doFetch = useCallback(async () => {
+    if (!workspacePath) return;
+    setLoading(true);
+    setError(undefined);
+    try {
+      const result = await kanbotsBoardClient.listArchivedIssues({ workspacePath });
+      setData(result);
+    } catch (err: any) {
+      setError(err);
+    } finally {
+      setLoading(false);
+    }
+  }, [workspacePath]);
+
+  useEffect(() => {
+    doFetch();
+    if (options.refetchInterval) {
+      const id = setInterval(doFetch, options.refetchInterval);
+      return () => clearInterval(id);
+    }
+  }, [doFetch, options.refetchInterval]);
+
+  return { data, error, loading, refetch: doFetch };
+}
+
+/**
+ * React hook for unarchiving an issue (moves back to TODO)
+ */
+export function useUnarchiveIssue(): UseMutationResult<UnarchiveIssueInput, UnarchiveIssueOutput> {
+  const [data, setData] = useState<UnarchiveIssueOutput | undefined>();
+  const [error, setError] = useState<Error | undefined>();
+  const [loading, setLoading] = useState(false);
+
+  const mutate = useCallback(async (input: UnarchiveIssueInput): Promise<UnarchiveIssueOutput> => {
+    setLoading(true);
+    setError(undefined);
+    try {
+      const result = await kanbotsBoardClient.unarchiveIssue(input);
+      setData(result);
+      return result;
+    } catch (err: any) {
+      setError(err);
+      throw err;
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  return { mutate, data, error, loading };
+}
+
+/**
+ * React hook for fetching repos (query)
+ */
+export function useGetRepos(
+  input: GetReposInput,
+  options: { refetchInterval?: number } = {}
+): UseQueryResult<GetReposOutput> {
+  const { workspacePath } = input;
+  const [data, setData] = useState<GetReposOutput | undefined>();
+  const [error, setError] = useState<Error | undefined>();
+  const [loading, setLoading] = useState(false);
+
+  const doFetch = useCallback(async () => {
+    if (!workspacePath) return;
+    setLoading(true);
+    setError(undefined);
+    try {
+      const result = await kanbotsBoardClient.getRepos({ workspacePath });
+      setData(result);
+    } catch (err: any) {
+      setError(err);
+    } finally {
+      setLoading(false);
+    }
+  }, [workspacePath]);
+
+  useEffect(() => {
+    doFetch();
+    if (options.refetchInterval) {
+      const id = setInterval(doFetch, options.refetchInterval);
+      return () => clearInterval(id);
+    }
+  }, [doFetch, options.refetchInterval]);
+
+  return { data, error, loading, refetch: doFetch };
+}
+
+/**
+ * React hook for saving repos (mutation)
+ */
+export function useSaveRepos(): UseMutationResult<SaveReposInput, SaveReposOutput> {
+  const [data, setData] = useState<SaveReposOutput | undefined>();
+  const [error, setError] = useState<Error | undefined>();
+  const [loading, setLoading] = useState(false);
+
+  const mutate = useCallback(async (input: SaveReposInput): Promise<SaveReposOutput> => {
+    setLoading(true);
+    setError(undefined);
+    try {
+      const result = await kanbotsBoardClient.saveRepos(input);
+      setData(result);
+      return result;
+    } catch (err: any) {
+      setError(err);
+      throw err;
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  return { mutate, data, error, loading };
+}
+
+/**
+ * React hook for fetching card templates (query)
+ */
+export function useGetCardTemplates(
+  input: GetCardTemplatesInput,
+  options: { refetchInterval?: number } = {}
+): UseQueryResult<GetCardTemplatesOutput> {
+  const { workspacePath } = input;
+  const [data, setData] = useState<GetCardTemplatesOutput | undefined>();
+  const [error, setError] = useState<Error | undefined>();
+  const [loading, setLoading] = useState(false);
+
+  const doFetch = useCallback(async () => {
+    if (!workspacePath) return;
+    setLoading(true);
+    setError(undefined);
+    try {
+      const result = await kanbotsBoardClient.getCardTemplates({ workspacePath });
+      setData(result);
+    } catch (err: any) {
+      setError(err);
+    } finally {
+      setLoading(false);
+    }
+  }, [workspacePath]);
+
+  useEffect(() => {
+    doFetch();
+    if (options.refetchInterval) {
+      const id = setInterval(doFetch, options.refetchInterval);
+      return () => clearInterval(id);
+    }
+  }, [doFetch, options.refetchInterval]);
+
+  return { data, error, loading, refetch: doFetch };
+}
+
+/**
+ * React hook for saving card templates (mutation)
+ */
+export function useSaveCardTemplates(): UseMutationResult<SaveCardTemplatesInput, SaveCardTemplatesOutput> {
+  const [data, setData] = useState<SaveCardTemplatesOutput | undefined>();
+  const [error, setError] = useState<Error | undefined>();
+  const [loading, setLoading] = useState(false);
+
+  const mutate = useCallback(async (input: SaveCardTemplatesInput): Promise<SaveCardTemplatesOutput> => {
+    setLoading(true);
+    setError(undefined);
+    try {
+      const result = await kanbotsBoardClient.saveCardTemplates(input);
+      setData(result);
+      return result;
+    } catch (err: any) {
+      setError(err);
+      throw err;
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  return { mutate, data, error, loading };
+}
+
+/**
+ * React hook for fetching Sentry integration settings (query)
+ */
+export function useGetSentrySettings(
+  input: GetSentrySettingsInput
+): UseQueryResult<GetSentrySettingsOutput> {
+  const { workspacePath } = input;
+  const [data, setData] = useState<GetSentrySettingsOutput | undefined>();
+  const [error, setError] = useState<Error | undefined>();
+  const [loading, setLoading] = useState(false);
+
+  const doFetch = useCallback(async () => {
+    if (!workspacePath) return;
+    setLoading(true);
+    setError(undefined);
+    try {
+      const result = await kanbotsBoardClient.getSentrySettings({ workspacePath });
+      setData(result);
+    } catch (err: any) {
+      setError(err);
+    } finally {
+      setLoading(false);
+    }
+  }, [workspacePath]);
+
+  useEffect(() => { doFetch(); }, [doFetch]);
+
+  return { data, error, loading, refetch: doFetch };
+}
+
+/**
+ * React hook for saving Sentry integration settings (mutation)
+ */
+export function useSaveSentrySettings(): UseMutationResult<SaveSentrySettingsInput, SaveSentrySettingsOutput> {
+  const [data, setData] = useState<SaveSentrySettingsOutput | undefined>();
+  const [error, setError] = useState<Error | undefined>();
+  const [loading, setLoading] = useState(false);
+
+  const mutate = useCallback(async (input: SaveSentrySettingsInput): Promise<SaveSentrySettingsOutput> => {
+    setLoading(true);
+    setError(undefined);
+    try {
+      const result = await kanbotsBoardClient.saveSentrySettings(input);
       setData(result);
       return result;
     } catch (err: any) {

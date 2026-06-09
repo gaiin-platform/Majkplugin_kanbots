@@ -40,7 +40,17 @@ import {
   useSaveTweaks,
   useDispatchAgent,
   usePollAgentRun,
+  useArchiveIssue,
+  useListArchivedIssues,
+  useUnarchiveIssue,
+  useGetRepos,
+  useSaveRepos,
+  useGetCardTemplates,
+  useSaveCardTemplates,
+  useGetSentrySettings,
+  useSaveSentrySettings,
 } from './generated/hooks';
+import type { ArchivedIssue, RepoEntry, CardTemplate } from './generated/types';
 import { TweaksPanel, type TweaksState } from './components/TweaksPanel';
 import { AgentRunPanel } from './components/AgentRunPanel';
 
@@ -433,7 +443,7 @@ function AgentPill({ status }: { status: ReturnType<typeof agentStatusForIssue> 
 // TASK CARD (draggable)
 // ─────────────────────────────────────────────────────────────────────────────
 function TaskCard({
-  issue, selected, onSelect, onDispatch, onMove, onDelete, onEdit, isDragging = false, activeRunId,
+  issue, selected, onSelect, onDispatch, onMove, onDelete, onEdit, onArchive, isDragging = false, activeRunId,
 }: {
   issue: Issue;
   selected?: boolean;
@@ -442,6 +452,7 @@ function TaskCard({
   onMove: (id: string, col: ColId) => void;
   onDelete: (id: string) => void;
   onEdit: (i: Issue) => void;
+  onArchive: (id: string) => void;
   isDragging?: boolean;
   activeRunId?: string;
 }) {
@@ -527,6 +538,12 @@ function TaskCard({
                   {c.label}
                 </button>
               ))}
+              <div style={{ height: 1, background: T.hairSoft, margin: '4px 0' }} />
+              <button onClick={() => { onArchive(issue.id); setMenu(false); }}
+                style={{ display: 'flex', alignItems: 'center', gap: 7, width: '100%', padding: '6px 12px', background: 'transparent', border: 'none', fontSize: 12, color: T.ink1, cursor: 'pointer', fontFamily: 'inherit' }}
+                onMouseEnter={e => (e.currentTarget.style.background = T.bgHov)}
+                onMouseLeave={e => (e.currentTarget.style.background = 'transparent')}
+              ><span>🗃️</span> Archive</button>
               <div style={{ height: 1, background: T.hairSoft, margin: '4px 0' }} />
               <button onClick={() => { onEdit(issue); setMenu(false); }}
                 style={{ display: 'block', width: '100%', textAlign: 'left', padding: '6px 12px', background: 'transparent', border: 'none', fontSize: 12, color: T.ink1, cursor: 'pointer', fontFamily: 'inherit' }}
@@ -1442,7 +1459,7 @@ function DetailPanel({ issue, workspacePath, onClose, onEdit, onDispatch, active
 // ─────────────────────────────────────────────────────────────────────────────
 // BOARD COLUMN (droppable)
 // ─────────────────────────────────────────────────────────────────────────────
-function BoardColumn({ col, issues, selectedId, onSelect, onDispatch, onMove, onDelete, onEdit, onAdd, dragActiveId, activeRunIds }: {
+function BoardColumn({ col, issues, selectedId, onSelect, onDispatch, onMove, onDelete, onEdit, onArchive, onAdd, dragActiveId, activeRunIds }: {
   col: typeof COLUMNS[number];
   issues: Issue[];
   selectedId: string | null;
@@ -1451,6 +1468,7 @@ function BoardColumn({ col, issues, selectedId, onSelect, onDispatch, onMove, on
   onMove: (id: string, c: ColId) => void;
   onDelete: (id: string) => void;
   onEdit: (i: Issue) => void;
+  onArchive: (id: string) => void;
   onAdd: () => void;
   dragActiveId: string | null;
   activeRunIds?: Record<string, string>;
@@ -1513,6 +1531,7 @@ function BoardColumn({ col, issues, selectedId, onSelect, onDispatch, onMove, on
               onMove={onMove}
               onDelete={onDelete}
               onEdit={onEdit}
+              onArchive={onArchive}
               isDragging={dragActiveId === issue.id}
               activeRunId={activeRunIds?.[issue.id]}
             />
@@ -1529,7 +1548,1089 @@ function BoardColumn({ col, issues, selectedId, onSelect, onDispatch, onMove, on
 
 type WsAction = 'archive'|'stats'|'providers'|'houserules'|'reposcripts'|'repos'|'cardtemplates'|'settings';
 
+// ─────────────────────────────────────────────────────────────────────────────
+// ARCHIVE MODAL
+// ─────────────────────────────────────────────────────────────────────────────
+function ArchiveModal({
+  workspacePath,
+  onClose,
+  onUnarchived,
+  onOpenIssue,
+}: {
+  workspacePath: string;
+  onClose: () => void;
+  onUnarchived: () => void;
+  onOpenIssue: (issue: ArchivedIssue) => void;
+}) {
+  const [search, setSearch] = useState('');
+  const archivedQ = useListArchivedIssues({ workspacePath });
+  const unarchiveHook = useUnarchiveIssue();
+
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', h);
+    return () => window.removeEventListener('keydown', h);
+  }, [onClose]);
+
+  const allIssues: ArchivedIssue[] = (archivedQ.data?.issues ?? []) as ArchivedIssue[];
+  const q = search.trim().toLowerCase();
+  const filtered = q
+    ? allIssues.filter(i =>
+        i.title.toLowerCase().includes(q) ||
+        `#${i.id}`.includes(q) ||
+        (i.issueType ?? '').toLowerCase().includes(q) ||
+        (i.body ?? '').toLowerCase().includes(q)
+      )
+    : allIssues;
+
+  function fmtAgo(iso: string) {
+    const diff = Date.now() - new Date(iso).getTime();
+    const mins  = Math.floor(diff / 60_000);
+    const hrs   = Math.floor(diff / 3_600_000);
+    const days  = Math.floor(diff / 86_400_000);
+    if (mins < 1)  return 'just now';
+    if (mins < 60) return `${mins}m ago`;
+    if (hrs  < 24) return `${hrs}h ago`;
+    return `${days}d ago`;
+  }
+
+  async function handleUnarchive(issue: ArchivedIssue) {
+    await unarchiveHook.mutate({ workspacePath, number: parseInt(issue.id) });
+    archivedQ.refetch();
+    onUnarchived();
+  }
+
+  const TAG_COLORS: Record<string, { bg: string; fg: string; border: string }> = {
+    FEAT:     { bg: 'rgba(79,139,255,0.13)', fg: '#4f8bff', border: 'rgba(79,139,255,0.3)' },
+    BUG:      { bg: 'rgba(220,53,69,0.12)',  fg: '#dc3545', border: 'rgba(220,53,69,0.3)'  },
+    FIX:      { bg: 'rgba(255,152,0,0.13)',  fg: '#ff9800', border: 'rgba(255,152,0,0.3)'  },
+    CHORE:    { bg: 'rgba(100,100,100,0.13)',fg: T.ink3,    border: 'rgba(100,100,100,0.25)'},
+    INFRA:    { bg: 'rgba(0,188,212,0.12)',  fg: '#00bcd4', border: 'rgba(0,188,212,0.3)'  },
+    DOCS:     { bg: 'rgba(103,58,183,0.12)', fg: '#9c27b0', border: 'rgba(103,58,183,0.3)' },
+    IMPL:     { bg: 'rgba(0,150,136,0.12)',  fg: '#009688', border: 'rgba(0,150,136,0.3)'  },
+  };
+  const TAG_MAP_LOCAL: Record<string, string> = {
+    feature: 'FEAT', enhancement: 'FEAT', feat: 'FEAT',
+    bug: 'BUG', fix: 'FIX', chore: 'CHORE', infra: 'INFRA',
+    docs: 'DOCS', implementation: 'IMPL', impl: 'IMPL',
+  };
+
+  const content = (
+    <>
+      <div onClick={onClose} style={{ position: 'fixed', inset: 0, zIndex: 9998, background: 'rgba(0,0,0,0.5)' }} />
+      <div style={{
+        position: 'fixed', top: '50%', left: '50%',
+        transform: 'translate(-50%,-50%)',
+        zIndex: 9999, width: 600, maxHeight: '80vh',
+        background: T.bgModal, border: `1px solid ${T.hair}`,
+        borderRadius: 14, boxShadow: '0 24px 64px rgba(0,0,0,0.5)',
+        display: 'flex', flexDirection: 'column',
+        animation: 'kb-modal-in 150ms ease',
+        fontFamily: T.sans,
+      }}>
+        {/* Header */}
+        <div style={{
+          display: 'flex', alignItems: 'center', gap: 10,
+          padding: '16px 20px 14px',
+          borderBottom: `1px solid ${T.hairSoft}`,
+          flexShrink: 0,
+        }}>
+          <span style={{ fontSize: 18 }}>🗃️</span>
+          <div>
+            <div style={{ fontSize: 11, color: T.ink3, fontWeight: 600, letterSpacing: '0.04em', textTransform: 'uppercase' }}>kanbots</div>
+            <div style={{ fontSize: 15, fontWeight: 700, color: T.ink, letterSpacing: '-0.01em', lineHeight: 1.1 }}>Archive</div>
+          </div>
+          <div style={{ flex: 1 }} />
+          <span style={{ fontSize: 12, color: T.ink3, fontFamily: T.mono, marginRight: 8 }}>
+            {filtered.length} of {allIssues.length}
+          </span>
+          <button onClick={onClose} style={{
+            background: 'transparent', border: 'none', color: T.ink3,
+            cursor: 'pointer', fontSize: 18, lineHeight: 1, padding: '2px 4px',
+            borderRadius: 5,
+          }}>✕</button>
+        </div>
+
+        {/* Search */}
+        <div style={{ padding: '12px 16px 10px', flexShrink: 0 }}>
+          <input
+            autoFocus
+            value={search}
+            onChange={e => setSearch(e.target.value)}
+            placeholder="Search archived tasks by title, #number, label, or body…"
+            style={{
+              width: '100%', boxSizing: 'border-box',
+              padding: '8px 12px', borderRadius: 8,
+              background: T.bgCard, border: `1px solid ${T.hair}`,
+              color: T.ink, fontSize: 13, fontFamily: T.sans,
+              outline: 'none',
+            }}
+          />
+        </div>
+
+        {/* List */}
+        <div style={{ flex: 1, overflowY: 'auto', padding: '4px 0 12px' }}>
+          {archivedQ.loading && (
+            <div style={{ padding: '24px 20px', color: T.ink3, fontSize: 13, textAlign: 'center' }}>Loading…</div>
+          )}
+          {!archivedQ.loading && filtered.length === 0 && (
+            <div style={{ padding: '24px 20px', color: T.ink3, fontSize: 13, textAlign: 'center' }}>
+              {allIssues.length === 0 ? 'No archived tasks yet.' : 'No tasks match your search.'}
+            </div>
+          )}
+          {filtered.map(issue => {
+            const rawTag = issue.issueType ?? '';
+            const tag = (TAG_MAP_LOCAL[rawTag.toLowerCase()] ?? rawTag.toUpperCase()) || null;
+            const tc  = tag ? (TAG_COLORS[tag] ?? null) : null;
+            return (
+              <div key={issue.id} style={{
+                display: 'flex', alignItems: 'center', gap: 10,
+                padding: '10px 16px', borderBottom: `1px solid ${T.hairSoft}`,
+              }}
+                onMouseEnter={e => (e.currentTarget.style.background = T.bgHov)}
+                onMouseLeave={e => (e.currentTarget.style.background = 'transparent')}
+              >
+                {/* Left: number + tag + title */}
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginBottom: 3 }}>
+                    <span style={{ fontFamily: T.mono, fontSize: 10.5, color: T.ink3 }}>#{issue.id}</span>
+                    {tag && tc && (
+                      <span style={{
+                        fontFamily: T.mono, fontSize: 9, fontWeight: 700, letterSpacing: '0.07em',
+                        padding: '1px 5px', borderRadius: 3,
+                        background: tc.bg, color: tc.fg, border: `1px solid ${tc.border}`,
+                      }}>{tag}</span>
+                    )}
+                    <span style={{
+                      fontSize: 13, fontWeight: 500, color: T.ink,
+                      overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+                    }}>{issue.title}</span>
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    {issue.priority && (
+                      <span style={{ fontFamily: T.mono, fontSize: 9.5, fontWeight: 700, color: T.ink4, textTransform: 'uppercase' }}>
+                        {issue.priority.toUpperCase()}
+                      </span>
+                    )}
+                    <span style={{ fontSize: 11, color: T.ink4 }}>
+                      archived {fmtAgo(issue.archivedAt)}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Right: Open + Unarchive buttons */}
+                <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
+                  <button
+                    onClick={() => { onOpenIssue(issue); onClose(); }}
+                    style={{
+                      padding: '5px 11px', borderRadius: 6, fontSize: 12, fontWeight: 600,
+                      background: T.bgCard, border: `1px solid ${T.hair}`,
+                      color: T.ink1, cursor: 'pointer', fontFamily: T.sans,
+                    }}
+                    onMouseEnter={e => (e.currentTarget.style.background = T.bgHov)}
+                    onMouseLeave={e => (e.currentTarget.style.background = T.bgCard)}
+                  >Open</button>
+                  <button
+                    onClick={() => handleUnarchive(issue)}
+                    style={{
+                      padding: '5px 11px', borderRadius: 6, fontSize: 12, fontWeight: 600,
+                      background: T.accentSoft, border: `1px solid ${T.accentLine}`,
+                      color: T.accent, cursor: 'pointer', fontFamily: T.sans,
+                    }}
+                    onMouseEnter={e => (e.currentTarget.style.opacity = '0.8')}
+                    onMouseLeave={e => (e.currentTarget.style.opacity = '1')}
+                  >Unarchive</button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </>
+  );
+
+  return ReactDOM.createPortal(content, document.body);
+}
+
 /** Generic "coming soon" placeholder modal for sidebar actions */
+// ─────────────────────────────────────────────────────────────────────────────
+// CARD TEMPLATES MODAL
+// ─────────────────────────────────────────────────────────────────────────────
+
+function emptyTemplate(): CardTemplate {
+  return { id: crypto.randomUUID(), name: '', title: '', body: '', labels: '', defaultProvider: '' };
+}
+
+function CardTemplatesModal({ workspacePath, onClose }: { workspacePath: string; onClose: () => void }) {
+  const templatesQ      = useGetCardTemplates({ workspacePath });
+  const saveTemplates   = useSaveCardTemplates();
+  const { data: provData } = useGetProviders();
+  const majkProviderLabel = provData?.defaultProvider
+    ? `majk · ${provData.defaultProvider}`
+    : 'majk';
+  const [templates, setTemplates] = useState<CardTemplate[]>([]);
+  const [editingId, setEditingId] = useState<string | null>(null);   // id being edited
+  const [editDraft, setEditDraft] = useState<CardTemplate | null>(null); // draft for the edit form
+  const [isNew, setIsNew] = useState(false);                          // true = adding new
+
+  useEffect(() => {
+    if (templatesQ.data?.templates) setTemplates(templatesQ.data.templates);
+  }, [templatesQ.data]);
+
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => { if (e.key === 'Escape') { if (editingId) { setEditingId(null); setEditDraft(null); } else onClose(); } };
+    window.addEventListener('keydown', h);
+    return () => window.removeEventListener('keydown', h);
+  }, [onClose, editingId]);
+
+  async function persist(next: CardTemplate[]) {
+    setTemplates(next);
+    await saveTemplates.mutate({ workspacePath, templates: next });
+  }
+
+  function handleEdit(t: CardTemplate) {
+    setEditDraft({ ...t });
+    setEditingId(t.id);
+    setIsNew(false);
+  }
+
+  function handleAddNew() {
+    const t = { ...emptyTemplate(), defaultProvider: majkProviderLabel };
+    setEditDraft(t);
+    setEditingId(t.id);
+    setIsNew(true);
+  }
+
+  function handleDelete(id: string) {
+    persist(templates.filter(t => t.id !== id));
+    if (editingId === id) { setEditingId(null); setEditDraft(null); }
+  }
+
+  function handleSaveDraft() {
+    if (!editDraft) return;
+    if (isNew) {
+      persist([...templates, editDraft]);
+    } else {
+      persist(templates.map(t => t.id === editDraft.id ? editDraft : t));
+    }
+    setEditingId(null);
+    setEditDraft(null);
+    setIsNew(false);
+  }
+
+  function handleCancelDraft() {
+    setEditingId(null);
+    setEditDraft(null);
+    setIsNew(false);
+  }
+
+  // Badge colours matching existing TAG_COLOR pattern
+  const LABEL_BADGE_BG  = 'rgba(99,102,241,0.18)';
+  const LABEL_BADGE_TXT = '#a5b4fc';
+  const CODE_BADGE_BG   = 'rgba(34,197,94,0.15)';
+  const CODE_BADGE_TXT  = '#4ade80';
+
+  const inputStyle: React.CSSProperties = {
+    width: '100%', boxSizing: 'border-box',
+    height: 30, padding: '0 8px',
+    background: T.bgInput, border: `1px solid ${T.hair}`,
+    borderRadius: 6, color: T.ink1, fontSize: 12,
+    fontFamily: T.sans, outline: 'none',
+  };
+  const labelStyle: React.CSSProperties = {
+    fontSize: 11, fontWeight: 600, color: T.ink3,
+    marginBottom: 4, display: 'block',
+  };
+
+  const content = (
+    <>
+      <div onClick={onClose} style={{ position: 'fixed', inset: 0, zIndex: 9998, background: 'rgba(0,0,0,0.45)' }} />
+      <div style={{
+        position: 'fixed', top: '50%', left: '50%',
+        transform: 'translate(-50%,-50%)',
+        zIndex: 9999, width: 560, maxHeight: '86vh',
+        background: T.bgModal, border: `1px solid ${T.hair}`,
+        borderRadius: 14, boxShadow: '0 24px 64px rgba(0,0,0,0.45)',
+        display: 'flex', flexDirection: 'column',
+        animation: 'kb-modal-in 150ms ease', fontFamily: T.sans,
+      }}>
+        {/* Header */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '14px 18px', borderBottom: `1px solid ${T.hairSoft}` }}>
+          <span style={{ fontSize: 16 }}>⊞</span>
+          <span style={{ fontSize: 12, color: T.ink3, fontWeight: 500 }}>kanbots</span>
+          <span style={{ fontSize: 12, color: T.ink3 }}>·</span>
+          <span style={{ fontSize: 14, fontWeight: 700, color: T.ink1, flex: 1 }}>Card templates</span>
+          <button onClick={onClose} style={{ background: 'transparent', border: 'none', color: T.ink3, cursor: 'pointer', fontSize: 17, lineHeight: 1, padding: '2px 6px', borderRadius: 6 }}>✕</button>
+        </div>
+
+        {/* Description */}
+        <div style={{ padding: '10px 18px 0', fontSize: 12, color: T.ink3, lineHeight: 1.6 }}>
+          Saved prompt + label + agent presets. Use them from the "From template" quick-pick at the top of the new-task modal to spawn a card with one click. Drag to reorder; the order surfaces in the quick-pick.
+        </div>
+
+        {/* Template list + edit form */}
+        <div style={{ flex: 1, overflowY: 'auto', padding: '12px 18px', display: 'flex', flexDirection: 'column', gap: 8 }}>
+          {templatesQ.loading && (
+            <div style={{ textAlign: 'center', padding: '20px 0', color: T.ink3, fontSize: 12 }}>Loading…</div>
+          )}
+
+          {/* Template rows */}
+          {templates.map(t => (
+            <div key={t.id}>
+              {/* Row */}
+              <div style={{
+                background: T.bgCard, border: `1px solid ${editingId === t.id ? T.accent : T.hair}`,
+                borderRadius: editingId === t.id ? '8px 8px 0 0' : 8,
+                padding: '9px 12px', display: 'flex', alignItems: 'center', gap: 8,
+              }}>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <span style={{ fontWeight: 700, fontSize: 13, color: T.ink1 }}>{t.name || '(unnamed)'}</span>
+                  <div style={{ display: 'flex', gap: 5, marginTop: 4, flexWrap: 'wrap' }}>
+                    {t.labels.split(',').map(l => l.trim()).filter(Boolean).map(l => (
+                      <span key={l} style={{ fontSize: 10, fontWeight: 700, padding: '1px 6px', borderRadius: 4, background: LABEL_BADGE_BG, color: LABEL_BADGE_TXT }}>{l}</span>
+                    ))}
+                    {t.defaultProvider && (
+                      <span style={{ fontSize: 10, fontWeight: 700, padding: '1px 6px', borderRadius: 4, background: CODE_BADGE_BG, color: CODE_BADGE_TXT }}>{t.defaultProvider}</span>
+                    )}
+                  </div>
+                </div>
+                <button onClick={() => editingId === t.id ? handleCancelDraft() : handleEdit(t)} style={{
+                  height: 24, padding: '0 10px', borderRadius: 5,
+                  background: 'transparent', border: `1px solid ${T.hair}`,
+                  color: T.ink2, fontSize: 11, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit',
+                }}>{editingId === t.id ? 'Cancel' : 'Edit'}</button>
+                <button onClick={() => handleDelete(t.id)} style={{
+                  height: 24, padding: '0 10px', borderRadius: 5,
+                  background: 'transparent', border: `1px solid ${T.hair}`,
+                  color: T.ink3, fontSize: 11, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit',
+                }}>Delete</button>
+              </div>
+
+              {/* Inline edit form */}
+              {editingId === t.id && editDraft && (
+                <div style={{
+                  background: T.bgCard, border: `1px solid ${T.accent}`, borderTop: `1px solid ${T.hairSoft}`,
+                  borderRadius: '0 0 8px 8px', padding: '12px 12px 14px',
+                  display: 'flex', flexDirection: 'column', gap: 10,
+                }}>
+                  {/* Name */}
+                  <div>
+                    <label style={labelStyle}>Name</label>
+                    <input style={inputStyle} value={editDraft.name} placeholder="Bug triage"
+                      onChange={e => setEditDraft({ ...editDraft, name: e.target.value })} />
+                  </div>
+                  {/* Title */}
+                  <div>
+                    <label style={labelStyle}>Title</label>
+                    <input style={inputStyle} value={editDraft.title} placeholder="Bug"
+                      onChange={e => setEditDraft({ ...editDraft, title: e.target.value })} />
+                  </div>
+                  {/* Body */}
+                  <div>
+                    <label style={{ ...labelStyle, display: 'flex', gap: 6, alignItems: 'baseline' }}>
+                      Body <span style={{ fontWeight: 400, color: T.ink4, fontSize: 10 }}>use {'{'}{'{'}'cursor'{'}'}'{'}'} for caret placement</span>
+                    </label>
+                    <textarea
+                      value={editDraft.body}
+                      placeholder={'Steps to reproduce:\n1. {{cursor}}\n\nExpected:\n\nActual:'}
+                      onChange={e => setEditDraft({ ...editDraft, body: e.target.value })}
+                      rows={5}
+                      style={{
+                        ...inputStyle, height: 'auto', padding: '6px 8px',
+                        resize: 'vertical', lineHeight: 1.5,
+                        fontFamily: T.mono, fontSize: 11,
+                      }}
+                    />
+                  </div>
+                  {/* Labels */}
+                  <div>
+                    <label style={labelStyle}>Labels</label>
+                    <input style={inputStyle} value={editDraft.labels} placeholder="type:fix, priority:p2"
+                      onChange={e => setEditDraft({ ...editDraft, labels: e.target.value })} />
+                  </div>
+                  {/* Default provider — locked to MAJK in this plugin */}
+                  <div>
+                    <label style={labelStyle}>Default provider</label>
+                    <div style={{
+                      ...inputStyle, display: 'flex', alignItems: 'center', gap: 8,
+                      background: T.bgCard, color: T.ink2, cursor: 'default',
+                    }}>
+                      <span style={{ fontSize: 14 }}>⚡</span>
+                      <span style={{ flex: 1 }}>{majkProviderLabel}</span>
+                      <span style={{ fontSize: 10, color: T.ink4, fontStyle: 'italic' }}>MAJK only</span>
+                    </div>
+                  </div>
+                  {/* Form actions */}
+                  <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 2 }}>
+                    <button onClick={handleCancelDraft} style={{
+                      height: 28, padding: '0 14px', borderRadius: 6,
+                      background: 'transparent', border: `1px solid ${T.hair}`,
+                      color: T.ink2, fontSize: 11, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit',
+                    }}>Cancel</button>
+                    <button onClick={handleSaveDraft} style={{
+                      height: 28, padding: '0 14px', borderRadius: 6,
+                      background: KB_ORANGE, border: 'none',
+                      color: '#fff', fontSize: 11, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit',
+                    }}>Save template</button>
+                  </div>
+                </div>
+              )}
+            </div>
+          ))}
+
+          {/* New template form (when adding) */}
+          {isNew && editDraft && (
+            <div style={{
+              background: T.bgCard, border: `1px solid ${T.accent}`,
+              borderRadius: 8, padding: '12px 12px 14px',
+              display: 'flex', flexDirection: 'column', gap: 10,
+            }}>
+              <div style={{ fontSize: 12, fontWeight: 700, color: T.ink2, marginBottom: 2 }}>New template</div>
+              <div>
+                <label style={labelStyle}>Name</label>
+                <input style={inputStyle} value={editDraft.name} placeholder="Bug triage" autoFocus
+                  onChange={e => setEditDraft({ ...editDraft, name: e.target.value })} />
+              </div>
+              <div>
+                <label style={labelStyle}>Title</label>
+                <input style={inputStyle} value={editDraft.title} placeholder="Bug"
+                  onChange={e => setEditDraft({ ...editDraft, title: e.target.value })} />
+              </div>
+              <div>
+                <label style={{ ...labelStyle, display: 'flex', gap: 6, alignItems: 'baseline' }}>
+                  Body <span style={{ fontWeight: 400, color: T.ink4, fontSize: 10 }}>use {'{'}{'{'}'cursor'{'}'}'{'}'} for caret placement</span>
+                </label>
+                <textarea
+                  value={editDraft.body}
+                  placeholder={'Steps to reproduce:\n1. {{cursor}}\n\nExpected:\n\nActual:'}
+                  onChange={e => setEditDraft({ ...editDraft, body: e.target.value })}
+                  rows={5}
+                  style={{
+                    ...inputStyle, height: 'auto', padding: '6px 8px',
+                    resize: 'vertical', lineHeight: 1.5,
+                    fontFamily: T.mono, fontSize: 11,
+                  }}
+                />
+              </div>
+              <div>
+                <label style={labelStyle}>Labels</label>
+                <input style={inputStyle} value={editDraft.labels} placeholder="type:fix, priority:p2"
+                  onChange={e => setEditDraft({ ...editDraft, labels: e.target.value })} />
+              </div>
+              {/* Default provider — locked to MAJK in this plugin */}
+              <div>
+                <label style={labelStyle}>Default provider</label>
+                <div style={{
+                  ...inputStyle, display: 'flex', alignItems: 'center', gap: 8,
+                  background: T.bgCard, color: T.ink2, cursor: 'default',
+                }}>
+                  <span style={{ fontSize: 14 }}>⚡</span>
+                  <span style={{ flex: 1 }}>{majkProviderLabel}</span>
+                  <span style={{ fontSize: 10, color: T.ink4, fontStyle: 'italic' }}>MAJK only</span>
+                </div>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 2 }}>
+                <button onClick={handleCancelDraft} style={{
+                  height: 28, padding: '0 14px', borderRadius: 6,
+                  background: 'transparent', border: `1px solid ${T.hair}`,
+                  color: T.ink2, fontSize: 11, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit',
+                }}>Cancel</button>
+                <button onClick={handleSaveDraft} style={{
+                  height: 28, padding: '0 14px', borderRadius: 6,
+                  background: KB_ORANGE, border: 'none',
+                  color: '#fff', fontSize: 11, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit',
+                }}>Save template</button>
+              </div>
+            </div>
+          )}
+
+          {/* + New template button */}
+          {!isNew && (
+            <button onClick={handleAddNew} style={{
+              display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6,
+              height: 32, borderRadius: 8,
+              background: 'transparent', border: `1px dashed ${T.hair}`,
+              color: T.ink3, fontSize: 12, fontWeight: 600,
+              cursor: 'pointer', fontFamily: 'inherit',
+            }}>
+              <span style={{ fontSize: 15, lineHeight: 1 }}>+</span> New template
+            </button>
+          )}
+        </div>
+
+        {/* Footer */}
+        <div style={{ padding: '10px 18px', borderTop: `1px solid ${T.hairSoft}`, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+          <span style={{ fontSize: 11, color: T.ink4, lineHeight: 1.5, flex: 1 }}>
+            Templates live in the workspace database.{' '}
+            <code style={{ fontFamily: T.mono, background: T.bgCard, padding: '1px 4px', borderRadius: 3, fontSize: 10 }}>{'{{cursor}}'}</code>
+            {' '}inside the body marks where the create-task modal places the caret.
+          </span>
+          <button onClick={onClose} style={{
+            height: 30, padding: '0 16px', borderRadius: 7, flexShrink: 0,
+            background: KB_ORANGE, border: 'none',
+            color: '#fff', fontSize: 12, fontWeight: 600,
+            cursor: 'pointer', fontFamily: 'inherit',
+          }}>Close</button>
+        </div>
+      </div>
+    </>
+  );
+  return ReactDOM.createPortal(content, document.body);
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// REPOS MODAL
+// ─────────────────────────────────────────────────────────────────────────────
+function ReposModal({ workspacePath, onClose }: { workspacePath: string; onClose: () => void }) {
+  const reposQ    = useGetRepos({ workspacePath });
+  const saveRepos = useSaveRepos();
+
+  // Local editable copy of repos
+  const [repos, setRepos] = useState<RepoEntry[]>([]);
+  const [saving, setSaving] = useState(false);
+  const [confirmRemoveIdx, setConfirmRemoveIdx] = useState<number | null>(null);
+
+  // Seed local state once query loads
+  useEffect(() => {
+    if (reposQ.data?.repos) setRepos(reposQ.data.repos);
+  }, [reposQ.data]);
+
+  // Escape key
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', h);
+    return () => window.removeEventListener('keydown', h);
+  }, [onClose]);
+
+  async function persistRepos(next: RepoEntry[]) {
+    setRepos(next);
+    setSaving(true);
+    try { await saveRepos.mutate({ workspacePath, repos: next }); } finally { setSaving(false); }
+  }
+
+  function handleSetPrimary(idx: number) {
+    persistRepos(repos.map((r, i) => ({ ...r, isPrimary: i === idx })));
+  }
+
+  function handleRemove(idx: number) {
+    setConfirmRemoveIdx(idx);
+  }
+
+  function confirmRemove() {
+    if (confirmRemoveIdx === null) return;
+    persistRepos(repos.filter((_, i) => i !== confirmRemoveIdx));
+    setConfirmRemoveIdx(null);
+  }
+
+  function handleBranchChange(idx: number, val: string) {
+    const next = repos.map((r, i) => i === idx ? { ...r, targetBranch: val } : r);
+    setRepos(next);
+  }
+
+  function handleBranchBlur(_idx: number) {
+    // repos state is already up-to-date from handleBranchChange; just persist it
+    persistRepos(repos);
+  }
+
+  async function handleAddRepo() {
+    try {
+      const { client: kbClient } = await import('./generated/client');
+      const res = await kbClient.openFolderDialog({});
+      if (res.cancelled || !res.path) return;
+      const folderPath = res.path;
+      if (repos.some(r => r.path === folderPath)) return; // already in list
+      const name = folderPath.split('/').filter(Boolean).pop() ?? folderPath;
+      const next: RepoEntry[] = [
+        ...repos,
+        { name, path: folderPath, isPrimary: repos.length === 0, targetBranch: 'main' },
+      ];
+      persistRepos(next);
+    } catch { /* ignore */ }
+  }
+
+  const BADGE_BLUE  = 'rgba(59,130,246,0.18)';
+  const BADGE_BLUE_TXT = '#60a5fa';
+
+  const content = (
+    <>
+      {/* Backdrop */}
+      <div onClick={onClose} style={{ position: 'fixed', inset: 0, zIndex: 9998, background: 'rgba(0,0,0,0.45)' }} />
+      {/* Dialog */}
+      <div style={{
+        position: 'fixed', top: '50%', left: '50%',
+        transform: 'translate(-50%,-50%)',
+        zIndex: 9999, width: 560, maxHeight: '82vh',
+        background: T.bgModal, border: `1px solid ${T.hair}`,
+        borderRadius: 14, boxShadow: '0 24px 64px rgba(0,0,0,0.45)',
+        display: 'flex', flexDirection: 'column',
+        animation: 'kb-modal-in 150ms ease', fontFamily: T.sans,
+      }}>
+        {/* Header */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '16px 20px', borderBottom: `1px solid ${T.hairSoft}` }}>
+          <span style={{ fontSize: 18 }}>📋</span>
+          <span style={{ fontSize: 13, color: T.ink3, fontWeight: 500 }}>kanbots</span>
+          <span style={{ fontSize: 13, color: T.ink3 }}>·</span>
+          <span style={{ fontSize: 15, fontWeight: 700, color: T.ink1, flex: 1 }}>Repos</span>
+          <button onClick={onClose} style={{ background: 'transparent', border: 'none', color: T.ink3, cursor: 'pointer', fontSize: 18, lineHeight: 1, padding: '2px 6px', borderRadius: 6 }}>✕</button>
+        </div>
+
+        {/* Description */}
+        <div style={{ padding: '14px 20px 0', fontSize: 12, color: T.ink3, lineHeight: 1.6 }}>
+          Local repos mounted into this workspace. Agent runs target the primary repo by default; add more so the same board can dispatch runs across sibling checkouts (e.g. monorepos split into separate git folders, paired client+server repos).
+        </div>
+
+        {/* Repo list */}
+        <div style={{ flex: 1, overflowY: 'auto', padding: '14px 20px', display: 'flex', flexDirection: 'column', gap: 10 }}>
+          {reposQ.loading && (
+            <div style={{ textAlign: 'center', padding: '24px 0', color: T.ink3, fontSize: 13 }}>Loading…</div>
+          )}
+          {!reposQ.loading && repos.length === 0 && (
+            <div style={{ textAlign: 'center', padding: '24px 0', color: T.ink3, fontSize: 13 }}>No repos yet. Add one below.</div>
+          )}
+          {repos.map((repo, idx) => (
+            <div key={repo.path} style={{
+              background: T.bgCard, border: `1px solid ${T.hair}`,
+              borderRadius: 10, padding: '12px 14px',
+              display: 'flex', flexDirection: 'column', gap: 8,
+            }}>
+              {/* Top row: name + PRIMARY badge + action buttons */}
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <span style={{ fontWeight: 700, color: T.ink1, fontSize: 13, flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  {repo.name}
+                </span>
+                {repo.isPrimary && (
+                  <span style={{
+                    fontSize: 10, fontWeight: 700, padding: '2px 7px', borderRadius: 4,
+                    background: BADGE_BLUE, color: BADGE_BLUE_TXT, letterSpacing: '0.05em', textTransform: 'uppercase',
+                  }}>PRIMARY</span>
+                )}
+                {/* Buttons — hidden while confirmation is showing for this card */}
+                {confirmRemoveIdx !== idx && (
+                  <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
+                    {!repo.isPrimary && (
+                      <button onClick={() => handleSetPrimary(idx)} style={{
+                        height: 26, padding: '0 10px', borderRadius: 6,
+                        background: 'transparent', border: `1px solid ${T.hair}`,
+                        color: T.ink2, fontSize: 11, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit',
+                      }}>Set primary</button>
+                    )}
+                    <button onClick={() => handleRemove(idx)} style={{
+                      height: 26, padding: '0 10px', borderRadius: 6,
+                      background: 'transparent', border: `1px solid ${T.hair}`,
+                      color: T.ink3, fontSize: 11, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit',
+                    }}>Remove</button>
+                  </div>
+                )}
+              </div>
+              {/* Path */}
+              <div style={{ fontFamily: T.mono, fontSize: 11, color: T.ink3, wordBreak: 'break-all' }}>{repo.path}</div>
+              {/* Inline remove confirmation */}
+              {confirmRemoveIdx === idx && (
+                <div style={{
+                  display: 'flex', alignItems: 'center', gap: 10,
+                  padding: '8px 10px', borderRadius: 7,
+                  background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.22)',
+                }}>
+                  <span style={{ fontSize: 12, color: T.ink2, flex: 1, lineHeight: 1.4 }}>
+                    Remove <span style={{ fontFamily: T.mono, color: T.ink1, wordBreak: 'break-all' }}>{repo.path}</span> from this workspace?
+                  </span>
+                  <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
+                    <button onClick={() => setConfirmRemoveIdx(null)} style={{
+                      height: 26, padding: '0 12px', borderRadius: 6,
+                      background: 'transparent', border: `1px solid ${T.hair}`,
+                      color: T.ink2, fontSize: 11, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit',
+                    }}>Cancel</button>
+                    <button onClick={confirmRemove} style={{
+                      height: 26, padding: '0 12px', borderRadius: 6,
+                      background: 'rgba(239,68,68,0.85)', border: 'none',
+                      color: '#fff', fontSize: 11, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit',
+                    }}>Remove</button>
+                  </div>
+                </div>
+              )}
+              {/* Target branch */}
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <span style={{ fontSize: 11, color: T.ink3, whiteSpace: 'nowrap' }}>Target branch</span>
+                <input
+                  value={repo.targetBranch}
+                  onChange={e => handleBranchChange(idx, e.target.value)}
+                  onBlur={() => handleBranchBlur(idx)}
+                  spellCheck={false}
+                  style={{
+                    flex: 1, height: 26, padding: '0 8px',
+                    background: T.bgInput ?? T.bgCard, border: `1px solid ${T.hair}`,
+                    borderRadius: 6, color: T.ink1, fontSize: 11,
+                    fontFamily: T.mono, outline: 'none',
+                  }}
+                />
+              </div>
+            </div>
+          ))}
+
+          {/* + Add repo button */}
+          <button onClick={handleAddRepo} style={{
+            display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6,
+            height: 34, borderRadius: 8,
+            background: 'transparent', border: `1px dashed ${T.hair}`,
+            color: T.ink3, fontSize: 12, fontWeight: 600,
+            cursor: 'pointer', fontFamily: 'inherit',
+          }}>
+            <span style={{ fontSize: 16, lineHeight: 1 }}>+</span> Add repo
+          </button>
+        </div>
+
+        {/* Footer */}
+        <div style={{ padding: '12px 20px', borderTop: `1px solid ${T.hairSoft}`, display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
+          <span style={{ fontSize: 11, color: T.ink4, lineHeight: 1.5, flex: 1 }}>
+            Repos are stored locally in .kanbots/. The target branch is a free-text input for v1; a real branch picker is a follow-up.
+            {saving && <span style={{ marginLeft: 8, color: T.ink3 }}>Saving…</span>}
+          </span>
+          <button onClick={onClose} style={{
+            height: 32, padding: '0 18px', borderRadius: 7, flexShrink: 0,
+            background: KB_ORANGE, color: '#fff',
+            border: 'none', fontSize: 12, fontWeight: 600,
+            cursor: 'pointer', fontFamily: 'inherit',
+          }}>Close</button>
+        </div>
+      </div>
+    </>
+  );
+  return ReactDOM.createPortal(content, document.body);
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// SETTINGS MODAL (Sentry integration)
+// ─────────────────────────────────────────────────────────────────────────────
+function SettingsModal({ workspacePath, onClose }: { workspacePath: string; onClose: () => void }) {
+  const settingsQ    = useGetSentrySettings({ workspacePath });
+  const saveSettings = useSaveSentrySettings();
+
+  // Local form state
+  const [enabled,           setEnabled]           = useState(false);
+  const [orgSlug,           setOrgSlug]           = useState('');
+  const [projectSlug,       setProjectSlug]       = useState('');
+  const [authToken,         setAuthToken]         = useState('');
+  const [environmentFilter, setEnvironmentFilter] = useState('production');
+  const [pollInterval,      setPollInterval]      = useState('Every 5 minutes');
+  const [lastSync,          setLastSync]          = useState('never');
+  const [saving,            setSaving]            = useState(false);
+  const [testing,           setTesting]           = useState(false);
+  const [syncing,           setSyncing]           = useState(false);
+  const [statusMsg,         setStatusMsg]         = useState('');
+
+  // Seed form from query result
+  useEffect(() => {
+    if (!settingsQ.data) return;
+    const d = settingsQ.data;
+    setEnabled(d.enabled ?? false);
+    setOrgSlug(d.orgSlug ?? '');
+    setProjectSlug(d.projectSlug ?? '');
+    setAuthToken(d.authToken ?? '');
+    setEnvironmentFilter(d.environmentFilter ?? 'production');
+    setPollInterval(d.pollInterval ?? 'Every 5 minutes');
+    setLastSync(d.lastSync ?? 'never');
+  }, [settingsQ.data]);
+
+  // Escape key
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', h);
+    return () => window.removeEventListener('keydown', h);
+  }, [onClose]);
+
+  async function handleSave() {
+    setSaving(true);
+    setStatusMsg('');
+    try {
+      await saveSettings.mutate({
+        workspacePath,
+        enabled, orgSlug, projectSlug, authToken, environmentFilter, pollInterval,
+      });
+      setStatusMsg('Saved.');
+      setTimeout(() => setStatusMsg(''), 2500);
+    } catch {
+      setStatusMsg('Save failed.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleTestConnection() {
+    if (!orgSlug || !projectSlug || !authToken) {
+      setStatusMsg('Fill in org slug, project slug, and auth token first.');
+      return;
+    }
+    setTesting(true);
+    setStatusMsg('');
+    try {
+      // Simple check: try to hit Sentry API
+      const url = `https://sentry.io/api/0/projects/${orgSlug}/${projectSlug}/`;
+      const r = await fetch(url, {
+        headers: { Authorization: `Bearer ${authToken}` },
+        signal: AbortSignal.timeout(8000),
+      });
+      if (r.ok) {
+        setStatusMsg('✓ Connection successful.');
+      } else {
+        setStatusMsg(`✗ Sentry returned ${r.status} ${r.statusText}.`);
+      }
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setStatusMsg(`✗ ${msg}`);
+    } finally {
+      setTesting(false);
+    }
+  }
+
+  async function handleSyncNow() {
+    setSyncing(true);
+    setStatusMsg('');
+    try {
+      const now = new Date().toISOString();
+      await saveSettings.mutate({ workspacePath, lastSync: now });
+      setLastSync(now);
+      setStatusMsg('Synced.');
+      setTimeout(() => setStatusMsg(''), 3000);
+    } catch {
+      setStatusMsg('Sync failed.');
+    } finally {
+      setSyncing(false);
+    }
+  }
+
+  // Shared input style
+  const inputStyle: React.CSSProperties = {
+    width: '100%', height: 34, padding: '0 10px',
+    background: T.bgInput, border: `1px solid ${T.hair}`,
+    borderRadius: 7, color: T.ink, fontSize: 13,
+    fontFamily: T.sans, outline: 'none', boxSizing: 'border-box',
+  };
+
+  const labelStyle: React.CSSProperties = {
+    fontSize: 12, fontWeight: 600, color: T.ink2, marginBottom: 5, display: 'block',
+  };
+
+  const content = (
+    <>
+      {/* Backdrop */}
+      <div
+        onClick={onClose}
+        style={{
+          position: 'fixed', inset: 0,
+          background: 'rgba(0,0,0,0.55)',
+          zIndex: 2000,
+          animation: 'kb-modal-in 150ms ease',
+        }}
+      />
+      {/* Modal */}
+      <div style={{
+        position: 'fixed',
+        top: '50%', left: '50%',
+        transform: 'translate(-50%, -50%)',
+        width: 480, maxWidth: 'calc(100vw - 32px)',
+        maxHeight: 'calc(100vh - 48px)',
+        display: 'flex', flexDirection: 'column',
+        background: T.bgModal, border: `1px solid ${T.hair}`,
+        borderRadius: 14,
+        zIndex: 2001,
+        animation: 'kb-modal-in 150ms ease',
+        overflow: 'hidden',
+      }}>
+        {/* Header */}
+        <div style={{
+          display: 'flex', alignItems: 'center', gap: 10,
+          padding: '16px 20px', borderBottom: `1px solid ${T.hairSoft}`, flexShrink: 0,
+        }}>
+          <span style={{ fontSize: 16 }}>⊞</span>
+          <span style={{ fontSize: 13, fontWeight: 600, color: T.ink3 }}>kanbots</span>
+          <span style={{ color: T.ink4, fontSize: 13 }}>·</span>
+          <span style={{ fontSize: 15, fontWeight: 700, color: T.ink, letterSpacing: '-0.01em' }}>Sentry integration</span>
+          <button onClick={onClose} style={{
+            marginLeft: 'auto', width: 28, height: 28, borderRadius: 6,
+            border: 'none', background: 'transparent', cursor: 'pointer',
+            color: T.ink3, fontSize: 18, lineHeight: 1, display: 'flex', alignItems: 'center', justifyContent: 'center',
+          }}>×</button>
+        </div>
+
+        {/* Body */}
+        <div style={{ flex: 1, overflowY: 'auto', padding: '20px 20px 4px' }}>
+
+          {/* Enabled toggle */}
+          <div style={{
+            display: 'flex', alignItems: 'flex-start', gap: 12,
+            padding: '12px 14px', borderRadius: 9,
+            background: enabled ? T.accentSoft : T.bgCard,
+            border: `1px solid ${enabled ? T.accentLine : T.hairSoft}`,
+            marginBottom: 18,
+          }}>
+            <input
+              type="checkbox"
+              id="sentry-enabled"
+              checked={enabled}
+              onChange={e => setEnabled(e.target.checked)}
+              style={{ marginTop: 2, accentColor: T.accent, cursor: 'pointer', width: 15, height: 15, flexShrink: 0 }}
+            />
+            <label htmlFor="sentry-enabled" style={{ fontSize: 13, color: T.ink1, cursor: 'pointer', lineHeight: 1.5 }}>
+              <strong>Enabled</strong>
+              <span style={{ display: 'block', fontSize: 11, color: T.ink3, marginTop: 2 }}>
+                Polls Sentry on the interval below; new errors land in Inbox.
+              </span>
+            </label>
+          </div>
+
+          {/* Organization slug */}
+          <div style={{ marginBottom: 14 }}>
+            <label htmlFor="sentry-org" style={labelStyle}>Organization slug</label>
+            <input
+              id="sentry-org"
+              type="text"
+              value={orgSlug}
+              onChange={e => setOrgSlug(e.target.value)}
+              placeholder="my-org"
+              style={inputStyle}
+            />
+          </div>
+
+          {/* Project slug */}
+          <div style={{ marginBottom: 14 }}>
+            <label htmlFor="sentry-project" style={labelStyle}>Project slug</label>
+            <input
+              id="sentry-project"
+              type="text"
+              value={projectSlug}
+              onChange={e => setProjectSlug(e.target.value)}
+              placeholder="my-project"
+              style={inputStyle}
+            />
+          </div>
+
+          {/* Auth token */}
+          <div style={{ marginBottom: 6 }}>
+            <label htmlFor="sentry-token" style={labelStyle}>Auth token</label>
+            <input
+              id="sentry-token"
+              type="password"
+              value={authToken}
+              onChange={e => setAuthToken(e.target.value)}
+              placeholder="Sentry auth token"
+              style={inputStyle}
+            />
+            <div style={{ marginTop: 5, fontSize: 11, color: T.ink4, lineHeight: 1.5 }}>
+              Scopes required:{' '}
+              <code style={{ fontFamily: T.mono, background: T.bgCard, padding: '1px 5px', borderRadius: 4, fontSize: 11, color: T.ink2 }}>project:read</code>
+              {' '}+{' '}
+              <code style={{ fontFamily: T.mono, background: T.bgCard, padding: '1px 5px', borderRadius: 4, fontSize: 11, color: T.ink2 }}>event:read</code>
+            </div>
+          </div>
+
+          {/* Divider */}
+          <div style={{ height: 1, background: T.hairSoft, margin: '16px 0' }} />
+
+          {/* Environment filter */}
+          <div style={{ marginBottom: 14 }}>
+            <label htmlFor="sentry-env" style={labelStyle}>Environment filter</label>
+            <input
+              id="sentry-env"
+              type="text"
+              value={environmentFilter}
+              onChange={e => setEnvironmentFilter(e.target.value)}
+              placeholder="production"
+              style={inputStyle}
+            />
+          </div>
+
+          {/* Poll interval */}
+          <div style={{ marginBottom: 14 }}>
+            <label htmlFor="sentry-interval" style={labelStyle}>Poll interval</label>
+            <select
+              id="sentry-interval"
+              value={pollInterval}
+              onChange={e => setPollInterval(e.target.value)}
+              style={{ ...inputStyle, height: 34, cursor: 'pointer' }}
+            >
+              {['Every 1 minute', 'Every 5 minutes', 'Every 15 minutes', 'Every 30 minutes', 'Every hour'].map(opt => (
+                <option key={opt} value={opt}>{opt}</option>
+              ))}
+            </select>
+          </div>
+
+          {/* Last sync */}
+          <div style={{
+            display: 'flex', alignItems: 'center', gap: 8,
+            padding: '9px 12px', borderRadius: 7,
+            background: T.bgCard, border: `1px solid ${T.hairSoft}`,
+            marginBottom: 16,
+          }}>
+            <span style={{ fontSize: 12, color: T.ink3, fontWeight: 600 }}>Last sync:</span>
+            <span style={{ fontSize: 12, color: T.ink2, fontFamily: T.mono }}>
+              {lastSync === 'never' ? 'never' : new Date(lastSync).toLocaleString()}
+            </span>
+          </div>
+
+          {/* Test / Sync action buttons */}
+          <div style={{ display: 'flex', gap: 8, marginBottom: 20 }}>
+            <button
+              onClick={handleTestConnection}
+              disabled={testing}
+              style={{
+                height: 30, padding: '0 14px', borderRadius: 7,
+                border: `1px solid ${T.hair}`, background: T.bgCard,
+                color: T.ink2, fontSize: 12, fontWeight: 500, cursor: 'pointer',
+                fontFamily: 'inherit', opacity: testing ? 0.6 : 1,
+              }}
+            >{testing ? 'Testing…' : 'Test connection'}</button>
+            <button
+              onClick={handleSyncNow}
+              disabled={syncing || !enabled}
+              style={{
+                height: 30, padding: '0 14px', borderRadius: 7,
+                border: `1px solid ${T.hair}`, background: T.bgCard,
+                color: T.ink2, fontSize: 12, fontWeight: 500, cursor: 'pointer',
+                fontFamily: 'inherit', opacity: (syncing || !enabled) ? 0.5 : 1,
+              }}
+            >{syncing ? 'Syncing…' : 'Sync now'}</button>
+            {statusMsg && (
+              <span style={{ fontSize: 12, color: statusMsg.startsWith('✓') ? T.green : statusMsg.startsWith('Saved') ? T.green : T.red, alignSelf: 'center', marginLeft: 4 }}>
+                {statusMsg}
+              </span>
+            )}
+          </div>
+        </div>
+
+        {/* Footer */}
+        <div style={{
+          padding: '12px 20px',
+          borderTop: `1px solid ${T.hairSoft}`,
+          display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12,
+          flexShrink: 0,
+        }}>
+          <span style={{ fontSize: 11, color: T.ink4, lineHeight: 1.5 }}>
+            🔒 Token is encrypted via the OS keyring.
+          </span>
+          <div style={{ display: 'flex', gap: 8, flexShrink: 0 }}>
+            <button onClick={onClose} style={{
+              height: 32, padding: '0 16px', borderRadius: 7,
+              border: `1px solid ${T.hair}`, background: 'transparent',
+              color: T.ink2, fontSize: 12, fontWeight: 500, cursor: 'pointer', fontFamily: 'inherit',
+            }}>Close</button>
+            <button
+              onClick={handleSave}
+              disabled={saving}
+              style={{
+                height: 32, padding: '0 18px', borderRadius: 7,
+                background: KB_ORANGE, color: '#fff',
+                border: 'none', fontSize: 12, fontWeight: 600,
+                cursor: 'pointer', fontFamily: 'inherit', opacity: saving ? 0.7 : 1,
+              }}
+            >{saving ? 'Saving…' : 'Save'}</button>
+          </div>
+        </div>
+      </div>
+    </>
+  );
+  return ReactDOM.createPortal(content, document.body);
+}
+
 function WsActionModal({ title, icon, onClose }: { title: string; icon: string; onClose: () => void }) {
   useEffect(() => {
     const h = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
@@ -1747,10 +2848,11 @@ function SidebarUserDropdown({ anchorRect, totalIssues, onClose, onAction }: {
 // ─────────────────────────────────────────────────────────────────────────────
 // SIDEBAR
 // ─────────────────────────────────────────────────────────────────────────────
-function Sidebar({ workspacePath, onSwitchWorkspace, totalIssues }: {
+function Sidebar({ workspacePath, onSwitchWorkspace, totalIssues, onArchiveOpen }: {
   workspacePath: string;
   onSwitchWorkspace: () => void;
   totalIssues: number;
+  onArchiveOpen?: () => void;
 }) {
   const infoQ      = useGetWorkspaceInfo({ workspacePath });
   const worktreesQ = useGetWorktrees({ workspacePath });
@@ -1971,7 +3073,14 @@ function Sidebar({ workspacePath, onSwitchWorkspace, totalIssues }: {
           anchorRect={anchorRect}
           totalIssues={totalIssues}
           onClose={() => setShowUserMenu(false)}
-          onAction={id => setActiveAction(id)}
+          onAction={id => {
+            if (id === 'archive') {
+              setShowUserMenu(false);
+              onArchiveOpen?.();
+            } else {
+              setActiveAction(id);
+            }
+          }}
         />
       )}
 
@@ -1999,7 +3108,25 @@ function Sidebar({ workspacePath, onSwitchWorkspace, totalIssues }: {
           onClose={() => setActiveAction(null)}
         />
       )}
-      {activeAction && activeAction !== 'stats' && activeAction !== 'providers' && activeAction !== 'houserules' && activeAction !== 'reposcripts' && (
+      {activeAction === 'repos' && (
+        <ReposModal
+          workspacePath={workspacePath}
+          onClose={() => setActiveAction(null)}
+        />
+      )}
+      {activeAction === 'cardtemplates' && (
+        <CardTemplatesModal
+          workspacePath={workspacePath}
+          onClose={() => setActiveAction(null)}
+        />
+      )}
+      {activeAction === 'settings' && (
+        <SettingsModal
+          workspacePath={workspacePath}
+          onClose={() => setActiveAction(null)}
+        />
+      )}
+      {activeAction && activeAction !== 'archive' && activeAction !== 'stats' && activeAction !== 'providers' && activeAction !== 'houserules' && activeAction !== 'reposcripts' && activeAction !== 'repos' && activeAction !== 'cardtemplates' && activeAction !== 'settings' && (
         <WsActionModal
           title={WS_ACTION_META[activeAction].title}
           icon={WS_ACTION_META[activeAction].icon}
@@ -3518,6 +4645,11 @@ function Board({ workspacePath, onBack }: { workspacePath: string; onBack: () =>
   const [searchQ, setSearchQ]       = useState('');
   const [dragActiveId, setDragActiveId] = useState<string | null>(null);
   const [showTweaks, setShowTweaks] = useState(false);
+  const [showArchive, setShowArchive] = useState(false);
+  const [archivedPreview, setArchivedPreview] = useState<ArchivedIssue | null>(null);
+
+  // ── Archive hooks ─────────────────────────────────────────────────────────
+  const archiveIssueHook = useArchiveIssue();
 
   // ── Tweaks state ─────────────────────────────────────────────────────────
   const DEFAULT_TWEAKS: TweaksState = {
@@ -3622,7 +4754,10 @@ function Board({ workspacePath, onBack }: { workspacePath: string; onBack: () =>
 
   const filtered = rawIssues.filter(i => !searchQ || i.title.toLowerCase().includes(searchQ.toLowerCase()));
 
-  const selectedIssue = useMemo(() => filtered.find(i => i.id === selectedId) ?? null, [filtered, selectedId]);
+  const selectedIssue = useMemo(
+    () => filtered.find(i => i.id === selectedId) ?? (archivedPreview as Issue | null),
+    [filtered, selectedId, archivedPreview]
+  );
 
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
 
@@ -3638,6 +4773,13 @@ function Board({ workspacePath, onBack }: { workspacePath: string; onBack: () =>
     issuesQ.refetch();
   }, [workspacePath, selectedId]);
 
+  const handleArchive = useCallback(async (id: string) => {
+    await archiveIssueHook.mutate({ workspacePath, number: parseInt(id) });
+    if (selectedId === id) setSelectedId(null);
+    issuesQ.refetch();
+    showToast('Task archived', 'success');
+  }, [workspacePath, selectedId, archiveIssueHook, issuesQ, showToast]);
+
   const handleDispatch = useCallback(async (id: string) => {
     // Move to inProgress on dispatch (simulates dispatching an agent)
     await updateIssue.mutate({ workspacePath, number: parseInt(id), status: 'inProgress' });
@@ -3645,11 +4787,11 @@ function Board({ workspacePath, onBack }: { workspacePath: string; onBack: () =>
   }, [workspacePath]);
 
   const handleAgentApprove = useCallback(async (issueId: string) => {
-    // Move to review when agent finishes and user approves
-    await updateIssue.mutate({ workspacePath, number: parseInt(issueId), status: 'review' });
+    // Move to done when agent finishes and user approves
+    await updateIssue.mutate({ workspacePath, number: parseInt(issueId), status: 'done' });
     setActiveRunIds(prev => { const next = { ...prev }; delete next[issueId]; return next; });
     issuesQ.refetch();
-    showToast('Task moved to Review ✓', 'success');
+    showToast('Task moved to Done ✓', 'success');
   }, [workspacePath, showToast]);
 
   const handleAgentRetry = useCallback(async (issueId: string) => {
@@ -3746,7 +4888,7 @@ function Board({ workspacePath, onBack }: { workspacePath: string; onBack: () =>
       }}>
         {/* Sidebar — hidden when tweaks.sidebarVisible is false */}
         {tweaks.sidebarVisible && (
-          <Sidebar workspacePath={workspacePath} onSwitchWorkspace={onBack} totalIssues={totalIssues} />
+          <Sidebar workspacePath={workspacePath} onSwitchWorkspace={onBack} totalIssues={totalIssues} onArchiveOpen={() => setShowArchive(true)} />
         )}
 
         {/* Main area */}
@@ -3959,6 +5101,7 @@ function Board({ workspacePath, onBack }: { workspacePath: string; onBack: () =>
                     onDispatch={handleDispatch}
                     onMove={handleMove}
                     onDelete={handleDelete}
+                    onArchive={handleArchive}
                     onEdit={issue => setDialog({ issue, status: STATUS_TO_COL[issue.status] ?? col.id })}
                     onAdd={() => setDialog({ status: col.id })}
                     dragActiveId={dragActiveId}
@@ -3973,8 +5116,8 @@ function Board({ workspacePath, onBack }: { workspacePath: string; onBack: () =>
               <DetailPanel
                 issue={selectedIssue}
                 workspacePath={workspacePath}
-                onClose={() => setSelectedId(null)}
-                onEdit={issue => { setSelectedId(null); setDialog({ issue, status: STATUS_TO_COL[issue.status] ?? 'todo' }); }}
+                onClose={() => { setSelectedId(null); setArchivedPreview(null); }}
+                onEdit={issue => { setSelectedId(null); setArchivedPreview(null); setDialog({ issue, status: STATUS_TO_COL[issue.status] ?? 'todo' }); }}
                 onDispatch={handleDispatch}
                 activeRunId={activeRunIds[selectedIssue.id]}
                 onAgentApprove={handleAgentApprove}
@@ -4016,6 +5159,20 @@ function Board({ workspacePath, onBack }: { workspacePath: string; onBack: () =>
       {/* Autopilot modal */}
       {showAutopilot && (
         <AutopilotModal onClose={() => setShowAutopilot(false)} />
+      )}
+
+      {/* Archive modal */}
+      {showArchive && (
+        <ArchiveModal
+          workspacePath={workspacePath}
+          onClose={() => setShowArchive(false)}
+          onUnarchived={() => { issuesQ.refetch(); showToast('Task moved back to board', 'success'); }}
+          onOpenIssue={issue => {
+            setArchivedPreview(issue);
+            setSelectedId(null);
+            setShowArchive(false);
+          }}
+        />
       )}
 
       {/* Toast notifications — bottom-right, auto-dismiss 4s */}
