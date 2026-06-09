@@ -8,12 +8,16 @@
  *
  * Architecture:
  * - HTTP Bridge Server: A local HTTP server (127.0.0.1:<random-port>) forwards
- *   LLM requests from KanBots to ctx.majk.ai, allowing KanBots to use MAJK's
- *   configured LLM provider instead of requiring a separate Claude/Codex account.
+ *   LLM requests from KanBots to ctx.majk.ai (via the official providers API),
+ *   allowing KanBots to use MAJK's configured LLM provider instead of requiring
+ *   a separate Claude/Codex account.
  * - CLI Shim: bin/majk-claude.js mimics the `claude -p --output-format stream-json`
  *   interface, reading requests from stdin and forwarding to the bridge server.
  * - MCP: kanbots-mcp-server is registered for AI agent tool access.
  * - UI: Full-screen iframe pointing at the running KanBots web UI.
+ *
+ * All AI tasks are routed through ctx.majk.ai providers API — no external
+ * provider credentials or direct HTTP calls to third-party AI services.
  */
 var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
     if (k2 === undefined) k2 = k;
@@ -55,7 +59,6 @@ const plugin_kit_1 = require("@majkapp/plugin-kit");
 const better_sqlite3_1 = __importDefault(require("better-sqlite3"));
 const path = __importStar(require("path"));
 const http = __importStar(require("http"));
-const https = __importStar(require("https"));
 const fs = __importStar(require("fs"));
 const os = __importStar(require("os"));
 const crypto = __importStar(require("crypto"));
@@ -65,14 +68,16 @@ const child_process_1 = require("child_process");
 let bridgeServer = null;
 let bridgeConfig = null;
 const BRIDGE_CONFIG_PATH = path.join(os.homedir(), '.kanbots-majk-bridge.json');
+const activeRuns = new Map();
+const MAX_RING_BUFFER = 500;
 // ─── helpers ────────────────────────────────────────────────────────────────
 /**
  * Probe an HTTP endpoint and return true when it responds with any HTTP status.
+ * KanBots always runs on localhost (http://127.0.0.1:*), so plain http is sufficient.
  */
 function probeHttp(url) {
     return new Promise((resolve) => {
-        const lib = url.startsWith('https') ? https : http;
-        const req = lib.get(url, (res) => {
+        const req = http.get(url, (res) => {
             res.resume(); // drain
             resolve(true);
         });
@@ -590,13 +595,32 @@ function buildEmptyBuckets() {
 // ─── plugin state ────────────────────────────────────────────────────────────
 let cachedKanbotsUrl = null;
 let activeWorkspacePath = null;
+// ─── persistent workspace state ──────────────────────────────────────────────
+/** Path to the JSON file that persists the last-opened workspace path. */
+const WORKSPACE_STATE_PATH = path.join(os.homedir(), '.kanbots-majk-workspace.json');
+function readWorkspaceState() {
+    try {
+        if (fs.existsSync(WORKSPACE_STATE_PATH)) {
+            const raw = fs.readFileSync(WORKSPACE_STATE_PATH, 'utf8');
+            return JSON.parse(raw);
+        }
+    }
+    catch { /* ignore */ }
+    return { lastWorkspace: '', recents: [] };
+}
+function writeWorkspaceState(state) {
+    try {
+        fs.writeFileSync(WORKSPACE_STATE_PATH, JSON.stringify(state, null, 2), { mode: 0o600 });
+    }
+    catch { /* ignore write errors */ }
+}
 // ─── plugin definition ──────────────────────────────────────────────────────
 const plugin = (0, plugin_kit_1.definePlugin)('kanbots-board', 'KanBots Board', '1.0.0')
     .pluginRoot(path.join(__dirname, '..'))
     .ui()
     // ── getStatus ─────────────────────────────────────────────────────────────
     .function('getStatus', {
-    description: 'Check whether KanBots is running and return its URL',
+    description: 'Check whether KanBots is running and return its URL, plus the active MAJK AI provider info',
     input: {
         type: 'object',
         properties: {},
@@ -610,9 +634,13 @@ const plugin = (0, plugin_kit_1.definePlugin)('kanbots-board', 'KanBots Board', 
             source: { type: 'string' },
             mcpBinary: { type: 'string' },
             bridgePort: { type: 'number' },
-            bridgeActive: { type: 'boolean' }
+            bridgeActive: { type: 'boolean' },
+            provider: { type: 'string' },
+            model: { type: 'string' },
+            providerCount: { type: 'number' }
         },
-        required: ['running', 'url', 'source', 'mcpBinary', 'bridgePort', 'bridgeActive']
+        required: ['running', 'url', 'source', 'mcpBinary', 'bridgePort', 'bridgeActive',
+            'provider', 'model', 'providerCount']
     },
     handler: async (_input, ctx) => {
         ctx.logger.info('Checking KanBots status…');
@@ -625,6 +653,21 @@ const plugin = (0, plugin_kit_1.definePlugin)('kanbots-board', 'KanBots Board', 
             ctx.logger.warn('KanBots not detected on any known port');
         }
         const mcpBinary = findMcpServerBinary();
+        // Resolve active provider info via ctx.majk.ai providers API
+        let provider = '';
+        let model = '';
+        let providerCount = 0;
+        try {
+            const providers = ctx.majk.ai.listProviders();
+            providerCount = providers.length;
+            const llm = ctx.majk.ai.getDefaultLLM();
+            provider = llm.provider ?? '';
+            model = llm.model ?? '';
+            ctx.logger.info(`Active MAJK provider: ${provider} / ${model} (${providerCount} total)`);
+        }
+        catch (err) {
+            ctx.logger.warn(`Could not resolve MAJK AI provider: ${String(err)}`);
+        }
         return {
             running: !!detected,
             url: detected?.url ?? '',
@@ -632,6 +675,9 @@ const plugin = (0, plugin_kit_1.definePlugin)('kanbots-board', 'KanBots Board', 
             mcpBinary,
             bridgePort: bridgeConfig?.port ?? 0,
             bridgeActive: !!bridgeServer,
+            provider,
+            model,
+            providerCount,
         };
     },
     tags: ['kanbots', 'status']
@@ -1254,16 +1300,24 @@ const plugin = (0, plugin_kit_1.definePlugin)('kanbots-board', 'KanBots Board', 
             todayStart.setHours(0, 0, 0, 0);
             const ago7 = new Date(now.getTime() - 7 * msDay);
             const ago14 = new Date(now.getTime() - 14 * msDay);
-            const allRuns = db.prepare(`SELECT created_at FROM agent_runs`).all();
+            const agentRunCols = db.pragma('table_info(agent_runs)').map(c => c.name);
+            const tsCol = agentRunCols.includes('created_at') ? 'created_at'
+                : agentRunCols.includes('createdAt') ? 'createdAt'
+                    : agentRunCols.includes('startedAt') ? 'startedAt'
+                        : agentRunCols.includes('updated_at') ? 'updated_at'
+                            : null;
+            const allRuns = tsCol
+                ? db.prepare(`SELECT ${tsCol} AS ts FROM agent_runs`).all()
+                : [];
             db.close();
             const runsAllTime = allRuns.length;
-            const runsToday = allRuns.filter(r => new Date(r.created_at) >= todayStart).length;
-            const runs7Days = allRuns.filter(r => new Date(r.created_at) >= ago7).length;
-            const runs14Days = allRuns.filter(r => new Date(r.created_at) >= ago14).length;
+            const runsToday = allRuns.filter(r => new Date(r.ts) >= todayStart).length;
+            const runs7Days = allRuns.filter(r => new Date(r.ts) >= ago7).length;
+            const runs14Days = allRuns.filter(r => new Date(r.ts) >= ago14).length;
             // Build 14-day daily buckets (last bucket = today)
             const buckets = buildEmptyBuckets();
             for (const run of allRuns) {
-                const d = new Date(run.created_at);
+                const d = new Date(run.ts);
                 if (d < ago14)
                     continue;
                 const label = bucketLabel(d, now);
@@ -1290,6 +1344,248 @@ const plugin = (0, plugin_kit_1.definePlugin)('kanbots-board', 'KanBots Board', 
         }
     },
     tags: ['kanbots', 'stats']
+})
+    // ── getProviders ──────────────────────────────────────────────────────────
+    .function('getProviders', {
+    description: 'List all MAJK AI providers registered via ctx.majk.ai providers API, with active provider/model info',
+    input: {
+        type: 'object',
+        properties: {},
+        additionalProperties: false
+    },
+    output: {
+        type: 'object',
+        properties: {
+            providers: { type: 'array' }, // [{ id, name, capabilities }]
+            defaultProvider: { type: 'string' }, // id of the default provider
+            defaultModel: { type: 'string' }, // model id in use
+            count: { type: 'number' },
+            error: { type: 'string' }
+        },
+        required: ['providers', 'defaultProvider', 'defaultModel', 'count']
+    },
+    handler: async (_input, ctx) => {
+        try {
+            const providers = ctx.majk.ai.listProviders();
+            const providerList = providers.map(p => ({
+                id: p.id,
+                name: p.name,
+                capabilities: p.capabilities,
+            }));
+            let defaultProvider = '';
+            let defaultModel = '';
+            try {
+                const llm = ctx.majk.ai.getDefaultLLM();
+                defaultProvider = llm.provider ?? '';
+                defaultModel = llm.model ?? '';
+            }
+            catch { /* no default configured */ }
+            ctx.logger.info(`getProviders: ${providerList.length} providers, default=${defaultProvider}/${defaultModel}`);
+            return { providers: providerList, defaultProvider, defaultModel, count: providerList.length };
+        }
+        catch (err) {
+            ctx.logger.error(`getProviders error: ${String(err)}`);
+            return { providers: [], defaultProvider: '', defaultModel: '', count: 0, error: String(err) };
+        }
+    },
+    tags: ['kanbots', 'providers', 'ai']
+})
+    // ── getRepoScripts ────────────────────────────────────────────────────────
+    .function('getRepoScripts', {
+    description: 'Read dev/setup/cleanup scripts from .kanbots/config.json for a workspace',
+    input: {
+        type: 'object',
+        properties: { workspacePath: { type: 'string' } },
+        additionalProperties: false
+    },
+    output: {
+        type: 'object',
+        properties: {
+            devServer: { type: 'string' },
+            setup: { type: 'string' },
+            cleanup: { type: 'string' },
+            configPath: { type: 'string' },
+            exists: { type: 'boolean' },
+            error: { type: 'string' }
+        },
+        required: ['devServer', 'setup', 'cleanup', 'configPath', 'exists']
+    },
+    handler: async (input, ctx) => {
+        const wsPath = input.workspacePath || activeWorkspacePath || '';
+        if (!wsPath) {
+            return { devServer: '', setup: '', cleanup: '', configPath: '', exists: false, error: 'No workspace path' };
+        }
+        const configPath = path.join(wsPath, '.kanbots', 'config.json');
+        try {
+            if (!fs.existsSync(configPath)) {
+                return { devServer: '', setup: '', cleanup: '', configPath, exists: false };
+            }
+            const raw = fs.readFileSync(configPath, 'utf8');
+            const cfg = JSON.parse(raw);
+            const scripts = (cfg.scripts ?? {});
+            const devServer = typeof scripts.devServer === 'string' ? scripts.devServer : '';
+            const setup = typeof scripts.setup === 'string' ? scripts.setup : '';
+            const cleanup = typeof scripts.cleanup === 'string' ? scripts.cleanup : '';
+            ctx.logger.info(`getRepoScripts: read from ${configPath}`);
+            return { devServer, setup, cleanup, configPath, exists: true };
+        }
+        catch (err) {
+            ctx.logger.error(`getRepoScripts error: ${String(err)}`);
+            return { devServer: '', setup: '', cleanup: '', configPath, exists: false, error: String(err) };
+        }
+    },
+    tags: ['kanbots', 'reposcripts']
+})
+    // ── saveRepoScripts ───────────────────────────────────────────────────────
+    .function('saveRepoScripts', {
+    description: 'Save dev/setup/cleanup scripts to .kanbots/config.json',
+    input: {
+        type: 'object',
+        properties: {
+            workspacePath: { type: 'string' },
+            devServer: { type: 'string' },
+            setup: { type: 'string' },
+            cleanup: { type: 'string' },
+        },
+        required: ['workspacePath'],
+        additionalProperties: false
+    },
+    output: {
+        type: 'object',
+        properties: {
+            ok: { type: 'boolean' },
+            configPath: { type: 'string' },
+            error: { type: 'string' }
+        },
+        required: ['ok', 'configPath']
+    },
+    handler: async (input, ctx) => {
+        const wsPath = input.workspacePath;
+        const devServer = input.devServer ?? '';
+        const setup = input.setup ?? '';
+        const cleanup = input.cleanup ?? '';
+        if (!wsPath) {
+            return { ok: false, configPath: '', error: 'No workspace path' };
+        }
+        const kanbotsDir = path.join(wsPath, '.kanbots');
+        const configPath = path.join(kanbotsDir, 'config.json');
+        try {
+            if (!fs.existsSync(kanbotsDir)) {
+                fs.mkdirSync(kanbotsDir, { recursive: true });
+            }
+            let cfg = {};
+            if (fs.existsSync(configPath)) {
+                try {
+                    cfg = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+                }
+                catch { /* ignore */ }
+            }
+            cfg.scripts = { devServer, setup, cleanup };
+            fs.writeFileSync(configPath, JSON.stringify(cfg, null, 2), 'utf8');
+            ctx.logger.info(`saveRepoScripts: wrote to ${configPath}`);
+            return { ok: true, configPath };
+        }
+        catch (err) {
+            ctx.logger.error(`saveRepoScripts error: ${String(err)}`);
+            return { ok: false, configPath, error: String(err) };
+        }
+    },
+    tags: ['kanbots', 'reposcripts']
+})
+    // ── getHouseRules ─────────────────────────────────────────────────────────
+    .function('getHouseRules', {
+    description: 'Read the house rules from .kanbots/config.json for a workspace',
+    input: {
+        type: 'object',
+        properties: { workspacePath: { type: 'string' } },
+        additionalProperties: false
+    },
+    output: {
+        type: 'object',
+        properties: {
+            rules: { type: 'string' }, // current rules text ('' if none)
+            configPath: { type: 'string' }, // absolute path to config.json
+            exists: { type: 'boolean' }, // whether config.json exists
+            error: { type: 'string' }
+        },
+        required: ['rules', 'configPath', 'exists']
+    },
+    handler: async (input, ctx) => {
+        const wsPath = input.workspacePath || activeWorkspacePath || '';
+        if (!wsPath) {
+            return { rules: '', configPath: '', exists: false, error: 'No workspace path' };
+        }
+        const configPath = path.join(wsPath, '.kanbots', 'config.json');
+        try {
+            if (!fs.existsSync(configPath)) {
+                return { rules: '', configPath, exists: false };
+            }
+            const raw = fs.readFileSync(configPath, 'utf8');
+            const cfg = JSON.parse(raw);
+            const rules = typeof cfg.rules === 'string' ? cfg.rules : '';
+            ctx.logger.info(`getHouseRules: read ${rules.length} chars from ${configPath}`);
+            return { rules, configPath, exists: true };
+        }
+        catch (err) {
+            ctx.logger.error(`getHouseRules error: ${String(err)}`);
+            return { rules: '', configPath, exists: false, error: String(err) };
+        }
+    },
+    tags: ['kanbots', 'houserules']
+})
+    // ── saveHouseRules ────────────────────────────────────────────────────────
+    .function('saveHouseRules', {
+    description: 'Save house rules to .kanbots/config.json for a workspace',
+    input: {
+        type: 'object',
+        properties: {
+            workspacePath: { type: 'string' },
+            rules: { type: 'string' },
+        },
+        required: ['workspacePath', 'rules'],
+        additionalProperties: false
+    },
+    output: {
+        type: 'object',
+        properties: {
+            ok: { type: 'boolean' },
+            configPath: { type: 'string' },
+            error: { type: 'string' }
+        },
+        required: ['ok', 'configPath']
+    },
+    handler: async (input, ctx) => {
+        const wsPath = input.workspacePath;
+        const rules = input.rules;
+        if (!wsPath) {
+            return { ok: false, configPath: '', error: 'No workspace path' };
+        }
+        const kanbotsDir = path.join(wsPath, '.kanbots');
+        const configPath = path.join(kanbotsDir, 'config.json');
+        try {
+            // Ensure .kanbots dir exists
+            if (!fs.existsSync(kanbotsDir)) {
+                fs.mkdirSync(kanbotsDir, { recursive: true });
+            }
+            // Read existing config or start fresh
+            let cfg = {};
+            if (fs.existsSync(configPath)) {
+                try {
+                    cfg = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+                }
+                catch { /* ignore */ }
+            }
+            cfg.rules = rules;
+            fs.writeFileSync(configPath, JSON.stringify(cfg, null, 2), 'utf8');
+            ctx.logger.info(`saveHouseRules: wrote ${rules.length} chars to ${configPath}`);
+            return { ok: true, configPath };
+        }
+        catch (err) {
+            ctx.logger.error(`saveHouseRules error: ${String(err)}`);
+            return { ok: false, configPath, error: String(err) };
+        }
+    },
+    tags: ['kanbots', 'houserules']
 })
     // ── listDirectory ─────────────────────────────────────────────────────────
     .function('listDirectory', {
@@ -1326,6 +1622,61 @@ const plugin = (0, plugin_kit_1.definePlugin)('kanbots-board', 'KanBots Board', 
         }
         catch { /* path doesn't exist or not a dir */ }
         return { dirs, fullPath: resolved, exists, home };
+    },
+    tags: ['kanbots', 'workspace']
+})
+    // ── getSavedWorkspace ─────────────────────────────────────────────────────
+    .function('getSavedWorkspace', {
+    description: 'Return the last-used workspace path and recent workspaces, persisted on disk (survives plugin restarts)',
+    input: {
+        type: 'object',
+        properties: {},
+        additionalProperties: false
+    },
+    output: {
+        type: 'object',
+        properties: {
+            lastWorkspace: { type: 'string' },
+            recents: { type: 'array', items: { type: 'string' } },
+        },
+        required: ['lastWorkspace', 'recents']
+    },
+    handler: async (_input, ctx) => {
+        const state = readWorkspaceState();
+        ctx.logger.info(`getSavedWorkspace: lastWorkspace="${state.lastWorkspace}", recents=${state.recents.length}`);
+        return state;
+    },
+    tags: ['kanbots', 'workspace']
+})
+    // ── saveWorkspace ─────────────────────────────────────────────────────────
+    .function('saveWorkspace', {
+    description: 'Persist the selected workspace path to disk so it survives plugin restarts and iframe reloads',
+    input: {
+        type: 'object',
+        properties: {
+            path: { type: 'string' }, // workspace path to save
+            recents: { type: 'array', items: { type: 'string' } }, // optional updated recents list
+        },
+        required: ['path'],
+        additionalProperties: false
+    },
+    output: {
+        type: 'object',
+        properties: {
+            ok: { type: 'boolean' },
+            statePath: { type: 'string' },
+        },
+        required: ['ok', 'statePath']
+    },
+    handler: async (input, ctx) => {
+        const wsPath = input.path;
+        const existing = readWorkspaceState();
+        const recents = input.recents ??
+            [wsPath, ...existing.recents.filter((r) => r !== wsPath)].slice(0, 8);
+        const newState = { lastWorkspace: wsPath, recents };
+        writeWorkspaceState(newState);
+        ctx.logger.info(`saveWorkspace: saved "${wsPath}" to ${WORKSPACE_STATE_PATH}`);
+        return { ok: true, statePath: WORKSPACE_STATE_PATH };
     },
     tags: ['kanbots', 'workspace']
 })
@@ -1389,6 +1740,305 @@ const plugin = (0, plugin_kit_1.definePlugin)('kanbots-board', 'KanBots Board', 
     },
     tags: ['kanbots', 'workspace']
 })
+    // ── getTweaks ─────────────────────────────────────────────────────────────
+    .function('getTweaks', {
+    description: 'Read Tweaks panel settings from .kanbots/config.json for a workspace',
+    input: {
+        type: 'object',
+        properties: {
+            workspacePath: { type: 'string' }
+        },
+        additionalProperties: false
+    },
+    output: {
+        type: 'object',
+        properties: {
+            theme: { type: 'string' }, // 'dark' | 'paper' | 'sync'
+            accentHue: { type: 'number' }, // 0–360
+            sidebarVisible: { type: 'boolean' },
+            decisionTrayVisible: { type: 'boolean' },
+            perRun: { type: 'string' }, // '' means unbounded
+            perSession: { type: 'string' }, // '' means unbounded
+            notifyAgentFinish: { type: 'boolean' },
+            configPath: { type: 'string' }
+        },
+        required: ['theme', 'accentHue', 'sidebarVisible', 'decisionTrayVisible',
+            'perRun', 'perSession', 'notifyAgentFinish', 'configPath']
+    },
+    handler: async (input, ctx) => {
+        const wsPath = input.workspacePath || '';
+        const defaults = {
+            theme: 'sync',
+            accentHue: 65,
+            sidebarVisible: true,
+            decisionTrayVisible: true,
+            perRun: '',
+            perSession: '',
+            notifyAgentFinish: true,
+        };
+        if (!wsPath) {
+            return { ...defaults, configPath: '' };
+        }
+        const configPath = path.join(wsPath, '.kanbots', 'config.json');
+        try {
+            if (!fs.existsSync(configPath)) {
+                return { ...defaults, configPath };
+            }
+            const cfg = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+            const tweaks = cfg.tweaks ?? {};
+            const budgets = tweaks.budgets ?? {};
+            const layout = tweaks.layout ?? {};
+            const notifs = tweaks.notifications ?? {};
+            ctx.logger.info(`getTweaks: loaded from ${configPath}`);
+            return {
+                theme: tweaks.theme ?? defaults.theme,
+                accentHue: tweaks.accentHue ?? defaults.accentHue,
+                sidebarVisible: layout.sidebar ?? defaults.sidebarVisible,
+                decisionTrayVisible: layout.decisionTray ?? defaults.decisionTrayVisible,
+                perRun: budgets.perRun ?? defaults.perRun,
+                perSession: budgets.perSession ?? defaults.perSession,
+                notifyAgentFinish: notifs.agentFinish ?? defaults.notifyAgentFinish,
+                configPath,
+            };
+        }
+        catch (err) {
+            ctx.logger.error(`getTweaks error: ${String(err)}`);
+            return { ...defaults, configPath };
+        }
+    },
+    tags: ['kanbots', 'tweaks']
+})
+    // ── saveTweaks ────────────────────────────────────────────────────────────
+    .function('saveTweaks', {
+    description: 'Save Tweaks panel settings to .kanbots/config.json for a workspace',
+    input: {
+        type: 'object',
+        properties: {
+            workspacePath: { type: 'string' },
+            theme: { type: 'string' },
+            accentHue: { type: 'number' },
+            sidebarVisible: { type: 'boolean' },
+            decisionTrayVisible: { type: 'boolean' },
+            perRun: { type: 'string' },
+            perSession: { type: 'string' },
+            notifyAgentFinish: { type: 'boolean' },
+        },
+        required: ['workspacePath'],
+        additionalProperties: false
+    },
+    output: {
+        type: 'object',
+        properties: {
+            ok: { type: 'boolean' },
+            configPath: { type: 'string' },
+            error: { type: 'string' }
+        },
+        required: ['ok', 'configPath']
+    },
+    handler: async (input, ctx) => {
+        const wsPath = input.workspacePath;
+        if (!wsPath)
+            return { ok: false, configPath: '', error: 'No workspace path' };
+        const kanbotsDir = path.join(wsPath, '.kanbots');
+        const configPath = path.join(kanbotsDir, 'config.json');
+        try {
+            if (!fs.existsSync(kanbotsDir))
+                fs.mkdirSync(kanbotsDir, { recursive: true });
+            let cfg = {};
+            if (fs.existsSync(configPath)) {
+                try {
+                    cfg = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+                }
+                catch { /* start fresh */ }
+            }
+            const existing = cfg.tweaks ?? {};
+            const updatedTweaks = { ...existing };
+            if (input.theme !== undefined)
+                updatedTweaks.theme = input.theme;
+            if (input.accentHue !== undefined)
+                updatedTweaks.accentHue = input.accentHue;
+            const existingLayout = existing.layout ?? {};
+            const existingBudgets = existing.budgets ?? {};
+            const existingNotifs = existing.notifications ?? {};
+            if (input.sidebarVisible !== undefined) {
+                updatedTweaks.layout = { ...existingLayout, sidebar: input.sidebarVisible };
+            }
+            if (input.decisionTrayVisible !== undefined) {
+                updatedTweaks.layout = { ...(updatedTweaks.layout ?? existingLayout), decisionTray: input.decisionTrayVisible };
+            }
+            if (input.perRun !== undefined || input.perSession !== undefined) {
+                updatedTweaks.budgets = {
+                    ...existingBudgets,
+                    ...(input.perRun !== undefined ? { perRun: input.perRun || null } : {}),
+                    ...(input.perSession !== undefined ? { perSession: input.perSession || null } : {}),
+                };
+            }
+            if (input.notifyAgentFinish !== undefined) {
+                updatedTweaks.notifications = { ...existingNotifs, agentFinish: input.notifyAgentFinish };
+            }
+            cfg.tweaks = updatedTweaks;
+            fs.writeFileSync(configPath, JSON.stringify(cfg, null, 2), 'utf8');
+            ctx.logger.info(`saveTweaks: saved to ${configPath}`);
+            return { ok: true, configPath };
+        }
+        catch (err) {
+            ctx.logger.error(`saveTweaks error: ${String(err)}`);
+            return { ok: false, configPath, error: String(err) };
+        }
+    },
+    tags: ['kanbots', 'tweaks']
+})
+    // ── dispatchAgent ─────────────────────────────────────────────────────────
+    .function('dispatchAgent', {
+    description: 'Dispatch an AI agent to work on an issue. Returns a runId immediately (non-blocking). Poll with pollAgentRun to stream results.',
+    input: {
+        type: 'object',
+        properties: {
+            workspacePath: { type: 'string' },
+            issueNumber: { type: 'number' },
+            title: { type: 'string' },
+            body: { type: 'string' }
+        },
+        required: ['workspacePath', 'issueNumber', 'title'],
+        additionalProperties: false
+    },
+    output: {
+        type: 'object',
+        properties: {
+            runId: { type: 'string' },
+            started: { type: 'boolean' },
+            error: { type: 'string' }
+        },
+        required: ['runId', 'started']
+    },
+    handler: async (input, ctx) => {
+        const workspacePath = input.workspacePath;
+        const issueNumber = input.issueNumber;
+        const title = input.title;
+        const body = input.body || '';
+        const runId = crypto.randomUUID();
+        const run = {
+            runId,
+            issueNumber,
+            workspacePath,
+            status: 'running',
+            lines: [],
+            startedAt: Date.now(),
+            elapsedMs: 0,
+            costUsd: 0,
+        };
+        activeRuns.set(runId, run);
+        const pushLine = (type, content) => {
+            const line = { type, content, timestamp: Date.now() };
+            run.lines.push(line);
+            if (run.lines.length > MAX_RING_BUFFER)
+                run.lines.shift();
+            run.elapsedMs = Date.now() - run.startedAt;
+        };
+        // Fire-and-forget: run the agent in the background
+        (async () => {
+            try {
+                const llm = ctx.majk.ai.getDefaultLLM();
+                const systemPrompt = [
+                    'You are an AI software engineer working on a task.',
+                    `Workspace: ${workspacePath}`,
+                    'Complete the task described in the user message.',
+                    'Be concise. Describe what you are doing as you go.',
+                ].join('\n');
+                const messages = [
+                    { role: 'user', content: `Task #${issueNumber}: ${title}\n\n${body}` }
+                ];
+                pushLine('status', `Starting agent for task #${issueNumber}: ${title}`);
+                const stream = llm.promptStream({ messages, system: systemPrompt, maxTokens: 8192 });
+                for await (const chunk of stream) {
+                    if (run.status !== 'running')
+                        break; // cancelled externally
+                    if (chunk.type === 'content_delta' && chunk.content) {
+                        pushLine('text', chunk.content);
+                    }
+                    else if (chunk.type === 'message_end' && chunk.message) {
+                        // extract cost from usage if available
+                        const usage = chunk.message.usage;
+                        if (usage) {
+                            const inTok = usage.input_tokens || 0;
+                            const outTok = usage.output_tokens || 0;
+                            // Approximate cost: Claude Sonnet pricing ~$3/M in, ~$15/M out
+                            run.costUsd += (inTok * 3 + outTok * 15) / 1000000;
+                        }
+                    }
+                }
+                run.status = 'done';
+                run.elapsedMs = Date.now() - run.startedAt;
+                pushLine('status', `Agent finished. Elapsed: ${(run.elapsedMs / 1000).toFixed(1)}s | Cost: $${run.costUsd.toFixed(4)}`);
+                ctx.logger.info(`dispatchAgent: run ${runId} completed for issue #${issueNumber}`);
+            }
+            catch (err) {
+                run.status = 'error';
+                run.errorMsg = String(err);
+                run.elapsedMs = Date.now() - run.startedAt;
+                pushLine('error', `Agent error: ${String(err)}`);
+                ctx.logger.error(`dispatchAgent: run ${runId} error: ${String(err)}`);
+            }
+        })();
+        ctx.logger.info(`dispatchAgent: started run ${runId} for issue #${issueNumber}`);
+        return { runId, started: true };
+    },
+    tags: ['kanbots', 'agent']
+})
+    // ── pollAgentRun ──────────────────────────────────────────────────────────
+    .function('pollAgentRun', {
+    description: 'Poll a running agent for new output lines since a cursor offset. Returns lines, updated cursor, done/error flags.',
+    input: {
+        type: 'object',
+        properties: {
+            runId: { type: 'string' },
+            cursor: { type: 'number' }
+        },
+        required: ['runId'],
+        additionalProperties: false
+    },
+    output: {
+        type: 'object',
+        properties: {
+            lines: { type: 'array', items: { type: 'object' } },
+            cursor: { type: 'number' },
+            done: { type: 'boolean' },
+            error: { type: 'boolean' },
+            errorMsg: { type: 'string' },
+            elapsedMs: { type: 'number' },
+            costUsd: { type: 'number' }
+        },
+        required: ['lines', 'cursor', 'done', 'error', 'elapsedMs', 'costUsd']
+    },
+    handler: async (input, _ctx) => {
+        const runId = input.runId;
+        const cursor = input.cursor || 0;
+        const run = activeRuns.get(runId);
+        if (!run) {
+            return {
+                lines: [],
+                cursor,
+                done: true,
+                error: true,
+                errorMsg: `No run found with id ${runId}`,
+                elapsedMs: 0,
+                costUsd: 0,
+            };
+        }
+        const newLines = run.lines.slice(cursor);
+        const newCursor = run.lines.length;
+        return {
+            lines: newLines,
+            cursor: newCursor,
+            done: run.status === 'done',
+            error: run.status === 'error',
+            errorMsg: run.errorMsg,
+            elapsedMs: run.status === 'running' ? Date.now() - run.startedAt : run.elapsedMs,
+            costUsd: run.costUsd,
+        };
+    },
+    tags: ['kanbots', 'agent']
+})
     // ── screen ────────────────────────────────────────────────────────────────
     .screenReact({
     id: 'kanbots-board',
@@ -1425,10 +2075,11 @@ const plugin = (0, plugin_kit_1.definePlugin)('kanbots-board', 'KanBots Board', 
     }
 ])
     // ── teammate instructions ─────────────────────────────────────────────────
-    .instructions(`You are a KanBots expert assistant embedded in MAJK. KanBots is a local-first kanban board that dispatches AI agents (Claude Code, Codex, Gemini, etc.) to work on tasks in parallel isolated git worktrees.
+    .instructions(`You are a KanBots expert assistant embedded in MAJK. KanBots is a local-first kanban board that dispatches AI agents to work on tasks in parallel isolated git worktrees.
 
-KanBots is now configured to use MAJK's built-in AI provider via the MAJK AI bridge (majk-claude shim).
-This means agent runs go through MAJK's configured LLM — no separate Claude/Codex subscription required.
+All AI tasks are routed through MAJK's built-in providers API (ctx.majk.ai). The MAJK AI bridge
+(majk-claude shim) forwards agent LLM requests to whichever provider is configured in MAJK —
+no separate Claude/Codex subscription or external provider credentials are required.
 
 Your capabilities via the kanbots-mcp-server:
 - listIssues / getIssue / createIssue / updateIssue / archiveIssue / splitIssue
@@ -1438,19 +2089,29 @@ Your capabilities via the kanbots-mcp-server:
 - listLearnings / pinLearning / deleteLearning / updateLearning
 - getPerformanceMetrics
 
+Plugin functions available:
+- getStatus       — check if KanBots is running + which MAJK provider/model is active
+- getProviders    — list all MAJK AI providers registered via ctx.majk.ai providers API
+- getBridgeInfo   — bridge port/token for debugging
+- getIssues       — read open issues from the workspace DB
+- createIssue / updateIssue / deleteIssue — manage issues directly from MAJK
+- getWorktrees    — list git worktrees with branch & status
+- getStats        — cost/run statistics
+
 When helping users:
-1. Use getStatus to verify KanBots is running and the bridge is active
-2. Use getBridgeInfo to check bridge port/token for debugging
-3. listIssues to show the current board state
-4. dispatchAgent to start an AI agent on a task
-5. Summarise agent runs and pending decisions proactively
+1. Use getStatus to verify KanBots is running and identify the active MAJK provider
+2. Use getProviders to show all available MAJK AI providers
+3. Use getBridgeInfo to check bridge port/token for debugging
+4. listIssues to show the current board state
+5. dispatchAgent to start an AI agent on a task
 6. Guide users through creating issues → dispatching → reviewing results
 
 The MAJK AI bridge:
 - Runs on a random port on 127.0.0.1
 - Config file: ~/.kanbots-majk-bridge.json
 - CLI shim: majk-claude (registered in PATH via plugin bin/)
-- KanBots must be configured to use 'majk-claude' as its AI provider command`)
+- KanBots must be configured to use 'majk-claude' as its AI provider command
+- All LLM calls go through ctx.majk.ai providers API — no external provider keys needed`)
     // ── lifecycle ─────────────────────────────────────────────────────────────
     .onReady(async (ctx, cleanup) => {
     ctx.logger.info('KanBots Board plugin starting up…');

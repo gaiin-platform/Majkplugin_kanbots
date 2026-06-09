@@ -1,6 +1,6 @@
 /**
  * Auto-generated client exports
- * Generated at: 2026-06-01T17:44:15.111Z
+ * Generated at: 2026-06-05T20:38:28.851Z
  */
 
 export * from './types';

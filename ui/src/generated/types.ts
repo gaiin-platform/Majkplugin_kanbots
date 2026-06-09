@@ -1,6 +1,6 @@
 /**
  * Auto-generated TypeScript types for KanBots Board
- * Generated at: 2026-06-01T17:44:15.111Z
+ * Generated at: 2026-06-05T20:38:28.850Z
  * Plugin version: 1.0.0
  */
 
@@ -13,7 +13,10 @@ export interface GetStatusOutput {
   source: string;
   mcpBinary: string;
   bridgePort: number;
-  bridgeActive: boolean;}
+  bridgeActive: boolean;
+  provider: string;
+  model: string;
+  providerCount: number;}
 
 export interface GetKanbotsUrlInput {  [key: string]: any;}
 
@@ -134,6 +137,55 @@ export interface GetStatsOutput {
   dbPath: string;
   error?: string;}
 
+export interface GetProvidersInput {  [key: string]: any;}
+
+export interface GetProvidersOutput {
+  providers: any[];
+  defaultProvider: string;
+  defaultModel: string;
+  count: number;
+  error?: string;}
+
+export interface GetRepoScriptsInput {
+  workspacePath?: string;}
+
+export interface GetRepoScriptsOutput {
+  devServer: string;
+  setup: string;
+  cleanup: string;
+  configPath: string;
+  exists: boolean;
+  error?: string;}
+
+export interface SaveRepoScriptsInput {
+  workspacePath: string;
+  devServer?: string;
+  setup?: string;
+  cleanup?: string;}
+
+export interface SaveRepoScriptsOutput {
+  ok: boolean;
+  configPath: string;
+  error?: string;}
+
+export interface GetHouseRulesInput {
+  workspacePath?: string;}
+
+export interface GetHouseRulesOutput {
+  rules: string;
+  configPath: string;
+  exists: boolean;
+  error?: string;}
+
+export interface SaveHouseRulesInput {
+  workspacePath: string;
+  rules: string;}
+
+export interface SaveHouseRulesOutput {
+  ok: boolean;
+  configPath: string;
+  error?: string;}
+
 export interface ListDirectoryInput {
   dirPath?: string;}
 
@@ -143,6 +195,20 @@ export interface ListDirectoryOutput {
   exists: boolean;
   home: string;}
 
+export interface GetSavedWorkspaceInput {  [key: string]: any;}
+
+export interface GetSavedWorkspaceOutput {
+  lastWorkspace: string;
+  recents: string[];}
+
+export interface SaveWorkspaceInput {
+  path: string;
+  recents?: string[];}
+
+export interface SaveWorkspaceOutput {
+  ok: boolean;
+  statePath: string;}
+
 export interface OpenFolderDialogInput {  [key: string]: any;}
 
 export interface OpenFolderDialogOutput {
@@ -150,6 +216,67 @@ export interface OpenFolderDialogOutput {
   cancelled: boolean;
   error?: string;}
 
+export interface GetTweaksInput {
+  workspacePath?: string;}
+
+export interface GetTweaksOutput {
+  theme: string;
+  accentHue: number;
+  sidebarVisible: boolean;
+  decisionTrayVisible: boolean;
+  perRun: string;
+  perSession: string;
+  notifyAgentFinish: boolean;
+  configPath: string;}
+
+export interface SaveTweaksInput {
+  workspacePath: string;
+  theme?: string;
+  accentHue?: number;
+  sidebarVisible?: boolean;
+  decisionTrayVisible?: boolean;
+  perRun?: string;
+  perSession?: string;
+  notifyAgentFinish?: boolean;}
+
+export interface SaveTweaksOutput {
+  ok: boolean;
+  configPath: string;
+  error?: string;}
+
+export interface AgentLine {
+  type: 'text' | 'tool_use' | 'tool_result' | 'error' | 'status';
+  content: string;
+  timestamp: number;
+}
+
+export interface DispatchAgentInput {
+  workspacePath: string;
+  issueNumber: number;
+  title: string;
+  body?: string;
+}
+
+export interface DispatchAgentOutput {
+  runId: string;
+  started: boolean;
+  error?: string;
+}
+
+export interface PollAgentRunInput {
+  runId: string;
+  cursor?: number;
+}
+
+export interface PollAgentRunOutput {
+  lines: AgentLine[];
+  cursor: number;
+  done: boolean;
+  error: boolean;
+  errorMsg?: string;
+  elapsedMs: number;
+  costUsd: number;
+}
 
 export interface SuccessResponse<T> {
   success: true;

@@ -5,7 +5,7 @@
   "functions": [
     {
       "name": "getStatus",
-      "description": "Check whether KanBots is running and return its URL",
+      "description": "Check whether KanBots is running and return its URL, plus the active MAJK AI provider info",
       "input": {
         "type": "object",
         "properties": {},
@@ -31,6 +31,15 @@
           },
           "bridgeActive": {
             "type": "boolean"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "providerCount": {
+            "type": "number"
           }
         },
         "required": [
@@ -39,7 +48,10 @@
           "source",
           "mcpBinary",
           "bridgePort",
-          "bridgeActive"
+          "bridgeActive",
+          "provider",
+          "model",
+          "providerCount"
         ]
       },
       "tags": [
@@ -574,6 +586,221 @@
       ]
     },
     {
+      "name": "getProviders",
+      "description": "List all MAJK AI providers registered via ctx.majk.ai providers API, with active provider/model info",
+      "input": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "providers": {
+            "type": "array"
+          },
+          "defaultProvider": {
+            "type": "string"
+          },
+          "defaultModel": {
+            "type": "string"
+          },
+          "count": {
+            "type": "number"
+          },
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "providers",
+          "defaultProvider",
+          "defaultModel",
+          "count"
+        ]
+      },
+      "tags": [
+        "kanbots",
+        "providers",
+        "ai"
+      ]
+    },
+    {
+      "name": "getRepoScripts",
+      "description": "Read dev/setup/cleanup scripts from .kanbots/config.json for a workspace",
+      "input": {
+        "type": "object",
+        "properties": {
+          "workspacePath": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "devServer": {
+            "type": "string"
+          },
+          "setup": {
+            "type": "string"
+          },
+          "cleanup": {
+            "type": "string"
+          },
+          "configPath": {
+            "type": "string"
+          },
+          "exists": {
+            "type": "boolean"
+          },
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "devServer",
+          "setup",
+          "cleanup",
+          "configPath",
+          "exists"
+        ]
+      },
+      "tags": [
+        "kanbots",
+        "reposcripts"
+      ]
+    },
+    {
+      "name": "saveRepoScripts",
+      "description": "Save dev/setup/cleanup scripts to .kanbots/config.json",
+      "input": {
+        "type": "object",
+        "properties": {
+          "workspacePath": {
+            "type": "string"
+          },
+          "devServer": {
+            "type": "string"
+          },
+          "setup": {
+            "type": "string"
+          },
+          "cleanup": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "workspacePath"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "configPath": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok",
+          "configPath"
+        ]
+      },
+      "tags": [
+        "kanbots",
+        "reposcripts"
+      ]
+    },
+    {
+      "name": "getHouseRules",
+      "description": "Read the house rules from .kanbots/config.json for a workspace",
+      "input": {
+        "type": "object",
+        "properties": {
+          "workspacePath": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "rules": {
+            "type": "string"
+          },
+          "configPath": {
+            "type": "string"
+          },
+          "exists": {
+            "type": "boolean"
+          },
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "rules",
+          "configPath",
+          "exists"
+        ]
+      },
+      "tags": [
+        "kanbots",
+        "houserules"
+      ]
+    },
+    {
+      "name": "saveHouseRules",
+      "description": "Save house rules to .kanbots/config.json for a workspace",
+      "input": {
+        "type": "object",
+        "properties": {
+          "workspacePath": {
+            "type": "string"
+          },
+          "rules": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "workspacePath",
+          "rules"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "configPath": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok",
+          "configPath"
+        ]
+      },
+      "tags": [
+        "kanbots",
+        "houserules"
+      ]
+    },
+    {
       "name": "listDirectory",
       "description": "List subdirectories in a path (used for folder-picker autocomplete)",
       "input": {
@@ -606,6 +833,78 @@
           "fullPath",
           "exists",
           "home"
+        ]
+      },
+      "tags": [
+        "kanbots",
+        "workspace"
+      ]
+    },
+    {
+      "name": "getSavedWorkspace",
+      "description": "Return the last-used workspace path and recent workspaces, persisted on disk (survives plugin restarts)",
+      "input": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "lastWorkspace": {
+            "type": "string"
+          },
+          "recents": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "lastWorkspace",
+          "recents"
+        ]
+      },
+      "tags": [
+        "kanbots",
+        "workspace"
+      ]
+    },
+    {
+      "name": "saveWorkspace",
+      "description": "Persist the selected workspace path to disk so it survives plugin restarts and iframe reloads",
+      "input": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "recents": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "statePath": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok",
+          "statePath"
         ]
       },
       "tags": [
@@ -700,7 +999,7 @@
         {
           "id": "@majkapp/kanbots-board",
           "name": "KanBots Board Expert",
-          "systemPrompt": "You are a KanBots expert assistant embedded in MAJK. KanBots is a local-first kanban board that dispatches AI agents (Claude Code, Codex, Gemini, etc.) to work on tasks in parallel isolated git worktrees.\n\nKanBots is now configured to use MAJK's built-in AI provider via the MAJK AI bridge (majk-claude shim).\nThis means agent runs go through MAJK's configured LLM — no separate Claude/Codex subscription required.\n\nYour capabilities via the kanbots-mcp-server:\n- listIssues / getIssue / createIssue / updateIssue / archiveIssue / splitIssue\n- moveIssueStatus (backlog → todo → inProgress → review → done)\n- dispatchAgent / stopAgentRun / listAgentRuns\n- resolvePendingDecision / listPendingDecisions\n- listLearnings / pinLearning / deleteLearning / updateLearning\n- getPerformanceMetrics\n\nWhen helping users:\n1. Use getStatus to verify KanBots is running and the bridge is active\n2. Use getBridgeInfo to check bridge port/token for debugging\n3. listIssues to show the current board state\n4. dispatchAgent to start an AI agent on a task\n5. Summarise agent runs and pending decisions proactively\n6. Guide users through creating issues → dispatching → reviewing results\n\nThe MAJK AI bridge:\n- Runs on a random port on 127.0.0.1\n- Config file: ~/.kanbots-majk-bridge.json\n- CLI shim: majk-claude (registered in PATH via plugin bin/)\n- KanBots must be configured to use 'majk-claude' as its AI provider command",
+          "systemPrompt": "You are a KanBots expert assistant embedded in MAJK. KanBots is a local-first kanban board that dispatches AI agents to work on tasks in parallel isolated git worktrees.\n\nAll AI tasks are routed through MAJK's built-in providers API (ctx.majk.ai). The MAJK AI bridge\n(majk-claude shim) forwards agent LLM requests to whichever provider is configured in MAJK —\nno separate Claude/Codex subscription or external provider credentials are required.\n\nYour capabilities via the kanbots-mcp-server:\n- listIssues / getIssue / createIssue / updateIssue / archiveIssue / splitIssue\n- moveIssueStatus (backlog → todo → inProgress → review → done)\n- dispatchAgent / stopAgentRun / listAgentRuns\n- resolvePendingDecision / listPendingDecisions\n- listLearnings / pinLearning / deleteLearning / updateLearning\n- getPerformanceMetrics\n\nPlugin functions available:\n- getStatus       — check if KanBots is running + which MAJK provider/model is active\n- getProviders    — list all MAJK AI providers registered via ctx.majk.ai providers API\n- getBridgeInfo   — bridge port/token for debugging\n- getIssues       — read open issues from the workspace DB\n- createIssue / updateIssue / deleteIssue — manage issues directly from MAJK\n- getWorktrees    — list git worktrees with branch & status\n- getStats        — cost/run statistics\n\nWhen helping users:\n1. Use getStatus to verify KanBots is running and identify the active MAJK provider\n2. Use getProviders to show all available MAJK AI providers\n3. Use getBridgeInfo to check bridge port/token for debugging\n4. listIssues to show the current board state\n5. dispatchAgent to start an AI agent on a task\n6. Guide users through creating issues → dispatching → reviewing results\n\nThe MAJK AI bridge:\n- Runs on a random port on 127.0.0.1\n- Config file: ~/.kanbots-majk-bridge.json\n- CLI shim: majk-claude (registered in PATH via plugin bin/)\n- KanBots must be configured to use 'majk-claude' as its AI provider command\n- All LLM calls go through ctx.majk.ai providers API — no external provider keys needed",
           "expertise": [
             "KanBots Board"
           ],
@@ -814,7 +1113,49 @@
             {
               "pluginId": "@majkapp/kanbots-board",
               "serviceName": "@majkapp/kanbots-board:all",
+              "functionName": "getProviders",
+              "identityBindings": {}
+            },
+            {
+              "pluginId": "@majkapp/kanbots-board",
+              "serviceName": "@majkapp/kanbots-board:all",
+              "functionName": "getRepoScripts",
+              "identityBindings": {}
+            },
+            {
+              "pluginId": "@majkapp/kanbots-board",
+              "serviceName": "@majkapp/kanbots-board:all",
+              "functionName": "saveRepoScripts",
+              "identityBindings": {}
+            },
+            {
+              "pluginId": "@majkapp/kanbots-board",
+              "serviceName": "@majkapp/kanbots-board:all",
+              "functionName": "getHouseRules",
+              "identityBindings": {}
+            },
+            {
+              "pluginId": "@majkapp/kanbots-board",
+              "serviceName": "@majkapp/kanbots-board:all",
+              "functionName": "saveHouseRules",
+              "identityBindings": {}
+            },
+            {
+              "pluginId": "@majkapp/kanbots-board",
+              "serviceName": "@majkapp/kanbots-board:all",
               "functionName": "listDirectory",
+              "identityBindings": {}
+            },
+            {
+              "pluginId": "@majkapp/kanbots-board",
+              "serviceName": "@majkapp/kanbots-board:all",
+              "functionName": "getSavedWorkspace",
+              "identityBindings": {}
+            },
+            {
+              "pluginId": "@majkapp/kanbots-board",
+              "serviceName": "@majkapp/kanbots-board:all",
+              "functionName": "saveWorkspace",
               "identityBindings": {}
             },
             {
@@ -830,7 +1171,7 @@
     {
       "type": "function",
       "name": "getStatus",
-      "description": "Check whether KanBots is running and return its URL",
+      "description": "Check whether KanBots is running and return its URL, plus the active MAJK AI provider info",
       "input": {
         "type": "object",
         "properties": {},
@@ -856,6 +1197,15 @@
           },
           "bridgeActive": {
             "type": "boolean"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "providerCount": {
+            "type": "number"
           }
         },
         "required": [
@@ -864,7 +1214,10 @@
           "source",
           "mcpBinary",
           "bridgePort",
-          "bridgeActive"
+          "bridgeActive",
+          "provider",
+          "model",
+          "providerCount"
         ]
       },
       "tags": [
@@ -1425,6 +1778,231 @@
     },
     {
       "type": "function",
+      "name": "getProviders",
+      "description": "List all MAJK AI providers registered via ctx.majk.ai providers API, with active provider/model info",
+      "input": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "providers": {
+            "type": "array"
+          },
+          "defaultProvider": {
+            "type": "string"
+          },
+          "defaultModel": {
+            "type": "string"
+          },
+          "count": {
+            "type": "number"
+          },
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "providers",
+          "defaultProvider",
+          "defaultModel",
+          "count"
+        ]
+      },
+      "tags": [
+        "kanbots",
+        "providers",
+        "ai"
+      ],
+      "serviceName": "@majkapp/kanbots-board"
+    },
+    {
+      "type": "function",
+      "name": "getRepoScripts",
+      "description": "Read dev/setup/cleanup scripts from .kanbots/config.json for a workspace",
+      "input": {
+        "type": "object",
+        "properties": {
+          "workspacePath": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "devServer": {
+            "type": "string"
+          },
+          "setup": {
+            "type": "string"
+          },
+          "cleanup": {
+            "type": "string"
+          },
+          "configPath": {
+            "type": "string"
+          },
+          "exists": {
+            "type": "boolean"
+          },
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "devServer",
+          "setup",
+          "cleanup",
+          "configPath",
+          "exists"
+        ]
+      },
+      "tags": [
+        "kanbots",
+        "reposcripts"
+      ],
+      "serviceName": "@majkapp/kanbots-board"
+    },
+    {
+      "type": "function",
+      "name": "saveRepoScripts",
+      "description": "Save dev/setup/cleanup scripts to .kanbots/config.json",
+      "input": {
+        "type": "object",
+        "properties": {
+          "workspacePath": {
+            "type": "string"
+          },
+          "devServer": {
+            "type": "string"
+          },
+          "setup": {
+            "type": "string"
+          },
+          "cleanup": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "workspacePath"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "configPath": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok",
+          "configPath"
+        ]
+      },
+      "tags": [
+        "kanbots",
+        "reposcripts"
+      ],
+      "serviceName": "@majkapp/kanbots-board"
+    },
+    {
+      "type": "function",
+      "name": "getHouseRules",
+      "description": "Read the house rules from .kanbots/config.json for a workspace",
+      "input": {
+        "type": "object",
+        "properties": {
+          "workspacePath": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "rules": {
+            "type": "string"
+          },
+          "configPath": {
+            "type": "string"
+          },
+          "exists": {
+            "type": "boolean"
+          },
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "rules",
+          "configPath",
+          "exists"
+        ]
+      },
+      "tags": [
+        "kanbots",
+        "houserules"
+      ],
+      "serviceName": "@majkapp/kanbots-board"
+    },
+    {
+      "type": "function",
+      "name": "saveHouseRules",
+      "description": "Save house rules to .kanbots/config.json for a workspace",
+      "input": {
+        "type": "object",
+        "properties": {
+          "workspacePath": {
+            "type": "string"
+          },
+          "rules": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "workspacePath",
+          "rules"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "configPath": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok",
+          "configPath"
+        ]
+      },
+      "tags": [
+        "kanbots",
+        "houserules"
+      ],
+      "serviceName": "@majkapp/kanbots-board"
+    },
+    {
+      "type": "function",
       "name": "listDirectory",
       "description": "List subdirectories in a path (used for folder-picker autocomplete)",
       "input": {
@@ -1457,6 +2035,82 @@
           "fullPath",
           "exists",
           "home"
+        ]
+      },
+      "tags": [
+        "kanbots",
+        "workspace"
+      ],
+      "serviceName": "@majkapp/kanbots-board"
+    },
+    {
+      "type": "function",
+      "name": "getSavedWorkspace",
+      "description": "Return the last-used workspace path and recent workspaces, persisted on disk (survives plugin restarts)",
+      "input": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "lastWorkspace": {
+            "type": "string"
+          },
+          "recents": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "lastWorkspace",
+          "recents"
+        ]
+      },
+      "tags": [
+        "kanbots",
+        "workspace"
+      ],
+      "serviceName": "@majkapp/kanbots-board"
+    },
+    {
+      "type": "function",
+      "name": "saveWorkspace",
+      "description": "Persist the selected workspace path to disk so it survives plugin restarts and iframe reloads",
+      "input": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "recents": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "statePath": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok",
+          "statePath"
         ]
       },
       "tags": [
@@ -1512,10 +2166,10 @@
       "functions": [
         {
           "name": "getStatus",
-          "description": "Check whether KanBots is running and return its URL",
+          "description": "Check whether KanBots is running and return its URL, plus the active MAJK AI provider info",
           "parameters": [],
           "returns": {
-            "type": "{ running: boolean; url: string; source: string; mcpBinary: string; bridgePort: number; bridgeActive: boolean }",
+            "type": "{ running: boolean; url: string; source: string; mcpBinary: string; bridgePort: number; bridgeActive: boolean; provider: string; model: string; providerCount: number }",
             "description": "Return value"
           },
           "tags": [
@@ -1845,6 +2499,118 @@
           ]
         },
         {
+          "name": "getProviders",
+          "description": "List all MAJK AI providers registered via ctx.majk.ai providers API, with active provider/model info",
+          "parameters": [],
+          "returns": {
+            "type": "{ providers: any[]; defaultProvider: string; defaultModel: string; count: number; error: string }",
+            "description": "Return value"
+          },
+          "tags": [
+            "kanbots-board"
+          ]
+        },
+        {
+          "name": "getRepoScripts",
+          "description": "Read dev/setup/cleanup scripts from .kanbots/config.json for a workspace",
+          "parameters": [
+            {
+              "name": "workspacePath",
+              "type": "string",
+              "description": "",
+              "required": false
+            }
+          ],
+          "returns": {
+            "type": "{ devServer: string; setup: string; cleanup: string; configPath: string; exists: boolean; error: string }",
+            "description": "Return value"
+          },
+          "tags": [
+            "kanbots-board"
+          ]
+        },
+        {
+          "name": "saveRepoScripts",
+          "description": "Save dev/setup/cleanup scripts to .kanbots/config.json",
+          "parameters": [
+            {
+              "name": "workspacePath",
+              "type": "string",
+              "description": "",
+              "required": true
+            },
+            {
+              "name": "devServer",
+              "type": "string",
+              "description": "",
+              "required": false
+            },
+            {
+              "name": "setup",
+              "type": "string",
+              "description": "",
+              "required": false
+            },
+            {
+              "name": "cleanup",
+              "type": "string",
+              "description": "",
+              "required": false
+            }
+          ],
+          "returns": {
+            "type": "{ ok: boolean; configPath: string; error: string }",
+            "description": "Return value"
+          },
+          "tags": [
+            "kanbots-board"
+          ]
+        },
+        {
+          "name": "getHouseRules",
+          "description": "Read the house rules from .kanbots/config.json for a workspace",
+          "parameters": [
+            {
+              "name": "workspacePath",
+              "type": "string",
+              "description": "",
+              "required": false
+            }
+          ],
+          "returns": {
+            "type": "{ rules: string; configPath: string; exists: boolean; error: string }",
+            "description": "Return value"
+          },
+          "tags": [
+            "kanbots-board"
+          ]
+        },
+        {
+          "name": "saveHouseRules",
+          "description": "Save house rules to .kanbots/config.json for a workspace",
+          "parameters": [
+            {
+              "name": "workspacePath",
+              "type": "string",
+              "description": "",
+              "required": true
+            },
+            {
+              "name": "rules",
+              "type": "string",
+              "description": "",
+              "required": true
+            }
+          ],
+          "returns": {
+            "type": "{ ok: boolean; configPath: string; error: string }",
+            "description": "Return value"
+          },
+          "tags": [
+            "kanbots-board"
+          ]
+        },
+        {
           "name": "listDirectory",
           "description": "List subdirectories in a path (used for folder-picker autocomplete)",
           "parameters": [
@@ -1857,6 +2623,43 @@
           ],
           "returns": {
             "type": "{ dirs: any[]; fullPath: string; exists: boolean; home: string }",
+            "description": "Return value"
+          },
+          "tags": [
+            "kanbots-board"
+          ]
+        },
+        {
+          "name": "getSavedWorkspace",
+          "description": "Return the last-used workspace path and recent workspaces, persisted on disk (survives plugin restarts)",
+          "parameters": [],
+          "returns": {
+            "type": "{ lastWorkspace: string; recents: string[] }",
+            "description": "Return value"
+          },
+          "tags": [
+            "kanbots-board"
+          ]
+        },
+        {
+          "name": "saveWorkspace",
+          "description": "Persist the selected workspace path to disk so it survives plugin restarts and iframe reloads",
+          "parameters": [
+            {
+              "name": "path",
+              "type": "string",
+              "description": "",
+              "required": true
+            },
+            {
+              "name": "recents",
+              "type": "string[]",
+              "description": "",
+              "required": false
+            }
+          ],
+          "returns": {
+            "type": "{ ok: boolean; statePath: string }",
             "description": "Return value"
           },
           "tags": [
@@ -1888,7 +2691,7 @@
     "paths": {
       "/fn/getStatus": {
         "post": {
-          "summary": "Check whether KanBots is running and return its URL",
+          "summary": "Check whether KanBots is running and return its URL, plus the active MAJK AI provider info",
           "operationId": "getStatus",
           "tags": [
             "kanbots",
@@ -1938,6 +2741,15 @@
                           },
                           "bridgeActive": {
                             "type": "boolean"
+                          },
+                          "provider": {
+                            "type": "string"
+                          },
+                          "model": {
+                            "type": "string"
+                          },
+                          "providerCount": {
+                            "type": "number"
                           }
                         },
                         "required": [
@@ -1946,7 +2758,10 @@
                           "source",
                           "mcpBinary",
                           "bridgePort",
-                          "bridgeActive"
+                          "bridgeActive",
+                          "provider",
+                          "model",
+                          "providerCount"
                         ]
                       }
                     },
@@ -3197,6 +4012,506 @@
           }
         }
       },
+      "/fn/getProviders": {
+        "post": {
+          "summary": "List all MAJK AI providers registered via ctx.majk.ai providers API, with active provider/model info",
+          "operationId": "getProviders",
+          "tags": [
+            "kanbots",
+            "providers",
+            "ai"
+          ],
+          "requestBody": {
+            "required": true,
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {},
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "responses": {
+            "200": {
+              "description": "Success",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "success": {
+                        "type": "boolean",
+                        "const": true
+                      },
+                      "data": {
+                        "type": "object",
+                        "properties": {
+                          "providers": {
+                            "type": "array"
+                          },
+                          "defaultProvider": {
+                            "type": "string"
+                          },
+                          "defaultModel": {
+                            "type": "string"
+                          },
+                          "count": {
+                            "type": "number"
+                          },
+                          "error": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "providers",
+                          "defaultProvider",
+                          "defaultModel",
+                          "count"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "success",
+                      "data"
+                    ]
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "Bad Request",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "success": {
+                        "type": "boolean",
+                        "const": false
+                      },
+                      "error": {
+                        "type": "string"
+                      },
+                      "details": {
+                        "type": "array"
+                      }
+                    },
+                    "required": [
+                      "success",
+                      "error"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "/fn/getRepoScripts": {
+        "post": {
+          "summary": "Read dev/setup/cleanup scripts from .kanbots/config.json for a workspace",
+          "operationId": "getRepoScripts",
+          "tags": [
+            "kanbots",
+            "reposcripts"
+          ],
+          "requestBody": {
+            "required": true,
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "workspacePath": {
+                      "type": "string"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "responses": {
+            "200": {
+              "description": "Success",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "success": {
+                        "type": "boolean",
+                        "const": true
+                      },
+                      "data": {
+                        "type": "object",
+                        "properties": {
+                          "devServer": {
+                            "type": "string"
+                          },
+                          "setup": {
+                            "type": "string"
+                          },
+                          "cleanup": {
+                            "type": "string"
+                          },
+                          "configPath": {
+                            "type": "string"
+                          },
+                          "exists": {
+                            "type": "boolean"
+                          },
+                          "error": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "devServer",
+                          "setup",
+                          "cleanup",
+                          "configPath",
+                          "exists"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "success",
+                      "data"
+                    ]
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "Bad Request",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "success": {
+                        "type": "boolean",
+                        "const": false
+                      },
+                      "error": {
+                        "type": "string"
+                      },
+                      "details": {
+                        "type": "array"
+                      }
+                    },
+                    "required": [
+                      "success",
+                      "error"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "/fn/saveRepoScripts": {
+        "post": {
+          "summary": "Save dev/setup/cleanup scripts to .kanbots/config.json",
+          "operationId": "saveRepoScripts",
+          "tags": [
+            "kanbots",
+            "reposcripts"
+          ],
+          "requestBody": {
+            "required": true,
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "workspacePath": {
+                      "type": "string"
+                    },
+                    "devServer": {
+                      "type": "string"
+                    },
+                    "setup": {
+                      "type": "string"
+                    },
+                    "cleanup": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "workspacePath"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "responses": {
+            "200": {
+              "description": "Success",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "success": {
+                        "type": "boolean",
+                        "const": true
+                      },
+                      "data": {
+                        "type": "object",
+                        "properties": {
+                          "ok": {
+                            "type": "boolean"
+                          },
+                          "configPath": {
+                            "type": "string"
+                          },
+                          "error": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "ok",
+                          "configPath"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "success",
+                      "data"
+                    ]
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "Bad Request",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "success": {
+                        "type": "boolean",
+                        "const": false
+                      },
+                      "error": {
+                        "type": "string"
+                      },
+                      "details": {
+                        "type": "array"
+                      }
+                    },
+                    "required": [
+                      "success",
+                      "error"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "/fn/getHouseRules": {
+        "post": {
+          "summary": "Read the house rules from .kanbots/config.json for a workspace",
+          "operationId": "getHouseRules",
+          "tags": [
+            "kanbots",
+            "houserules"
+          ],
+          "requestBody": {
+            "required": true,
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "workspacePath": {
+                      "type": "string"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "responses": {
+            "200": {
+              "description": "Success",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "success": {
+                        "type": "boolean",
+                        "const": true
+                      },
+                      "data": {
+                        "type": "object",
+                        "properties": {
+                          "rules": {
+                            "type": "string"
+                          },
+                          "configPath": {
+                            "type": "string"
+                          },
+                          "exists": {
+                            "type": "boolean"
+                          },
+                          "error": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "rules",
+                          "configPath",
+                          "exists"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "success",
+                      "data"
+                    ]
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "Bad Request",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "success": {
+                        "type": "boolean",
+                        "const": false
+                      },
+                      "error": {
+                        "type": "string"
+                      },
+                      "details": {
+                        "type": "array"
+                      }
+                    },
+                    "required": [
+                      "success",
+                      "error"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "/fn/saveHouseRules": {
+        "post": {
+          "summary": "Save house rules to .kanbots/config.json for a workspace",
+          "operationId": "saveHouseRules",
+          "tags": [
+            "kanbots",
+            "houserules"
+          ],
+          "requestBody": {
+            "required": true,
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "workspacePath": {
+                      "type": "string"
+                    },
+                    "rules": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "workspacePath",
+                    "rules"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "responses": {
+            "200": {
+              "description": "Success",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "success": {
+                        "type": "boolean",
+                        "const": true
+                      },
+                      "data": {
+                        "type": "object",
+                        "properties": {
+                          "ok": {
+                            "type": "boolean"
+                          },
+                          "configPath": {
+                            "type": "string"
+                          },
+                          "error": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "ok",
+                          "configPath"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "success",
+                      "data"
+                    ]
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "Bad Request",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "success": {
+                        "type": "boolean",
+                        "const": false
+                      },
+                      "error": {
+                        "type": "string"
+                      },
+                      "details": {
+                        "type": "array"
+                      }
+                    },
+                    "required": [
+                      "success",
+                      "error"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
       "/fn/listDirectory": {
         "post": {
           "summary": "List subdirectories in a path (used for folder-picker autocomplete)",
@@ -3254,6 +4569,192 @@
                           "fullPath",
                           "exists",
                           "home"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "success",
+                      "data"
+                    ]
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "Bad Request",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "success": {
+                        "type": "boolean",
+                        "const": false
+                      },
+                      "error": {
+                        "type": "string"
+                      },
+                      "details": {
+                        "type": "array"
+                      }
+                    },
+                    "required": [
+                      "success",
+                      "error"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "/fn/getSavedWorkspace": {
+        "post": {
+          "summary": "Return the last-used workspace path and recent workspaces, persisted on disk (survives plugin restarts)",
+          "operationId": "getSavedWorkspace",
+          "tags": [
+            "kanbots",
+            "workspace"
+          ],
+          "requestBody": {
+            "required": true,
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {},
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "responses": {
+            "200": {
+              "description": "Success",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "success": {
+                        "type": "boolean",
+                        "const": true
+                      },
+                      "data": {
+                        "type": "object",
+                        "properties": {
+                          "lastWorkspace": {
+                            "type": "string"
+                          },
+                          "recents": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        },
+                        "required": [
+                          "lastWorkspace",
+                          "recents"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "success",
+                      "data"
+                    ]
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "Bad Request",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "success": {
+                        "type": "boolean",
+                        "const": false
+                      },
+                      "error": {
+                        "type": "string"
+                      },
+                      "details": {
+                        "type": "array"
+                      }
+                    },
+                    "required": [
+                      "success",
+                      "error"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "/fn/saveWorkspace": {
+        "post": {
+          "summary": "Persist the selected workspace path to disk so it survives plugin restarts and iframe reloads",
+          "operationId": "saveWorkspace",
+          "tags": [
+            "kanbots",
+            "workspace"
+          ],
+          "requestBody": {
+            "required": true,
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "path": {
+                      "type": "string"
+                    },
+                    "recents": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "path"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "responses": {
+            "200": {
+              "description": "Success",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "success": {
+                        "type": "boolean",
+                        "const": true
+                      },
+                      "data": {
+                        "type": "object",
+                        "properties": {
+                          "ok": {
+                            "type": "boolean"
+                          },
+                          "statePath": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "ok",
+                          "statePath"
                         ]
                       }
                     },

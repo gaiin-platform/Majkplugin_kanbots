@@ -1,6 +1,6 @@
 /**
  * Auto-generated React hooks for KanBots Board
- * Generated at: 2026-06-01T17:44:15.111Z
+ * Generated at: 2026-06-05T20:38:28.851Z
  * Plugin version: 1.0.0
  *
  * Hook Dependency Strategy:
@@ -41,10 +41,32 @@ import type {
   GetIssuesOutput,
   GetStatsInput,
   GetStatsOutput,
+  GetProvidersInput,
+  GetProvidersOutput,
+  GetRepoScriptsInput,
+  GetRepoScriptsOutput,
+  SaveRepoScriptsInput,
+  SaveRepoScriptsOutput,
+  GetHouseRulesInput,
+  GetHouseRulesOutput,
+  SaveHouseRulesInput,
+  SaveHouseRulesOutput,
   ListDirectoryInput,
   ListDirectoryOutput,
+  GetSavedWorkspaceInput,
+  GetSavedWorkspaceOutput,
+  SaveWorkspaceInput,
+  SaveWorkspaceOutput,
   OpenFolderDialogInput,
-  OpenFolderDialogOutput
+  OpenFolderDialogOutput,
+  GetTweaksInput,
+  GetTweaksOutput,
+  SaveTweaksInput,
+  SaveTweaksOutput,
+  DispatchAgentInput,
+  DispatchAgentOutput,
+  PollAgentRunInput,
+  PollAgentRunOutput
 } from './types';
 
 export interface UseQueryResult<T> {
@@ -62,7 +84,7 @@ export interface UseMutationResult<TInput, TOutput> {
 }
 
 /**
- * React hook for Check whether KanBots is running and return its URL
+ * React hook for Check whether KanBots is running and return its URL, plus the active MAJK AI provider info
  *
  * Dependencies (0 primitive, 0 serialized):
  *   - Using full object serialization (no schema properties defined)
@@ -534,6 +556,186 @@ export function useGetStats(
 }
 
 /**
+ * React hook for List all MAJK AI providers registered via ctx.majk.ai providers API, with active provider/model info
+ *
+ * Dependencies (0 primitive, 0 serialized):
+ *   - Using full object serialization (no schema properties defined)
+ */
+export function useGetProviders(
+  input: GetProvidersInput = {},
+  options?: { enabled?: boolean; refetchInterval?: number }
+): UseQueryResult<GetProvidersOutput> {
+  const [data, setData] = useState<GetProvidersOutput | undefined>();
+  const [error, setError] = useState<Error | undefined>();
+  const [loading, setLoading] = useState(false);
+
+  const fetch = useCallback(async () => {
+    if (options?.enabled === false) return;
+
+    setLoading(true);
+    setError(undefined);
+
+    try {
+      const result = await kanbotsBoardClient.getProviders(input);
+      setData(result);
+    } catch (err: any) {
+      setError(err);
+    } finally {
+      setLoading(false);
+    }
+  }, [JSON.stringify(input), options?.enabled]);
+
+  useEffect(() => {
+    fetch();
+
+    if (options?.refetchInterval) {
+      const interval = setInterval(fetch, options.refetchInterval);
+      return () => clearInterval(interval);
+    }
+  }, [fetch, options?.refetchInterval]);
+
+  return { data, error, loading, refetch: fetch };
+}
+
+/**
+ * React hook for Read dev/setup/cleanup scripts from .kanbots/config.json for a workspace
+ *
+ * Dependencies (1 primitive, 0 serialized):
+ *   - input?.workspacePath (string - O(1) comparison)
+ */
+export function useGetRepoScripts(
+  input: GetRepoScriptsInput = {},
+  options?: { enabled?: boolean; refetchInterval?: number }
+): UseQueryResult<GetRepoScriptsOutput> {
+  const [data, setData] = useState<GetRepoScriptsOutput | undefined>();
+  const [error, setError] = useState<Error | undefined>();
+  const [loading, setLoading] = useState(false);
+
+  const fetch = useCallback(async () => {
+    if (options?.enabled === false) return;
+
+    setLoading(true);
+    setError(undefined);
+
+    try {
+      const result = await kanbotsBoardClient.getRepoScripts(input);
+      setData(result);
+    } catch (err: any) {
+      setError(err);
+    } finally {
+      setLoading(false);
+    }
+  }, [input?.workspacePath, options?.enabled]);
+
+  useEffect(() => {
+    fetch();
+
+    if (options?.refetchInterval) {
+      const interval = setInterval(fetch, options.refetchInterval);
+      return () => clearInterval(interval);
+    }
+  }, [fetch, options?.refetchInterval]);
+
+  return { data, error, loading, refetch: fetch };
+}
+
+/**
+ * React hook for Save dev/setup/cleanup scripts to .kanbots/config.json
+ */
+export function useSaveRepoScripts(): UseMutationResult<SaveRepoScriptsInput, SaveRepoScriptsOutput> {
+  const [data, setData] = useState<SaveRepoScriptsOutput | undefined>();
+  const [error, setError] = useState<Error | undefined>();
+  const [loading, setLoading] = useState(false);
+
+  const mutate = useCallback(async (input: SaveRepoScriptsInput): Promise<SaveRepoScriptsOutput> => {
+    setLoading(true);
+    setError(undefined);
+
+    try {
+      const result = await kanbotsBoardClient.saveRepoScripts(input);
+      setData(result);
+      return result;
+    } catch (err: any) {
+      setError(err);
+      throw err;
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  return { mutate, data, error, loading };
+}
+
+/**
+ * React hook for Read the house rules from .kanbots/config.json for a workspace
+ *
+ * Dependencies (1 primitive, 0 serialized):
+ *   - input?.workspacePath (string - O(1) comparison)
+ */
+export function useGetHouseRules(
+  input: GetHouseRulesInput = {},
+  options?: { enabled?: boolean; refetchInterval?: number }
+): UseQueryResult<GetHouseRulesOutput> {
+  const [data, setData] = useState<GetHouseRulesOutput | undefined>();
+  const [error, setError] = useState<Error | undefined>();
+  const [loading, setLoading] = useState(false);
+
+  const fetch = useCallback(async () => {
+    if (options?.enabled === false) return;
+
+    setLoading(true);
+    setError(undefined);
+
+    try {
+      const result = await kanbotsBoardClient.getHouseRules(input);
+      setData(result);
+    } catch (err: any) {
+      setError(err);
+    } finally {
+      setLoading(false);
+    }
+  }, [input?.workspacePath, options?.enabled]);
+
+  useEffect(() => {
+    fetch();
+
+    if (options?.refetchInterval) {
+      const interval = setInterval(fetch, options.refetchInterval);
+      return () => clearInterval(interval);
+    }
+  }, [fetch, options?.refetchInterval]);
+
+  return { data, error, loading, refetch: fetch };
+}
+
+/**
+ * React hook for Save house rules to .kanbots/config.json for a workspace
+ */
+export function useSaveHouseRules(): UseMutationResult<SaveHouseRulesInput, SaveHouseRulesOutput> {
+  const [data, setData] = useState<SaveHouseRulesOutput | undefined>();
+  const [error, setError] = useState<Error | undefined>();
+  const [loading, setLoading] = useState(false);
+
+  const mutate = useCallback(async (input: SaveHouseRulesInput): Promise<SaveHouseRulesOutput> => {
+    setLoading(true);
+    setError(undefined);
+
+    try {
+      const result = await kanbotsBoardClient.saveHouseRules(input);
+      setData(result);
+      return result;
+    } catch (err: any) {
+      setError(err);
+      throw err;
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  return { mutate, data, error, loading };
+}
+
+/**
  * React hook for List subdirectories in a path (used for folder-picker autocomplete)
  *
  * Dependencies (1 primitive, 0 serialized):
@@ -576,6 +778,75 @@ export function useListDirectory(
 }
 
 /**
+ * React hook for Return the last-used workspace path and recent workspaces, persisted on disk (survives plugin restarts)
+ *
+ * Dependencies (0 primitive, 0 serialized):
+ *   - Using full object serialization (no schema properties defined)
+ */
+export function useGetSavedWorkspace(
+  input: GetSavedWorkspaceInput = {},
+  options?: { enabled?: boolean; refetchInterval?: number }
+): UseQueryResult<GetSavedWorkspaceOutput> {
+  const [data, setData] = useState<GetSavedWorkspaceOutput | undefined>();
+  const [error, setError] = useState<Error | undefined>();
+  const [loading, setLoading] = useState(false);
+
+  const fetch = useCallback(async () => {
+    if (options?.enabled === false) return;
+
+    setLoading(true);
+    setError(undefined);
+
+    try {
+      const result = await kanbotsBoardClient.getSavedWorkspace(input);
+      setData(result);
+    } catch (err: any) {
+      setError(err);
+    } finally {
+      setLoading(false);
+    }
+  }, [JSON.stringify(input), options?.enabled]);
+
+  useEffect(() => {
+    fetch();
+
+    if (options?.refetchInterval) {
+      const interval = setInterval(fetch, options.refetchInterval);
+      return () => clearInterval(interval);
+    }
+  }, [fetch, options?.refetchInterval]);
+
+  return { data, error, loading, refetch: fetch };
+}
+
+/**
+ * React hook for Persist the selected workspace path to disk so it survives plugin restarts and iframe reloads
+ */
+export function useSaveWorkspace(): UseMutationResult<SaveWorkspaceInput, SaveWorkspaceOutput> {
+  const [data, setData] = useState<SaveWorkspaceOutput | undefined>();
+  const [error, setError] = useState<Error | undefined>();
+  const [loading, setLoading] = useState(false);
+
+  const mutate = useCallback(async (input: SaveWorkspaceInput): Promise<SaveWorkspaceOutput> => {
+    setLoading(true);
+    setError(undefined);
+
+    try {
+      const result = await kanbotsBoardClient.saveWorkspace(input);
+      setData(result);
+      return result;
+    } catch (err: any) {
+      setError(err);
+      throw err;
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  return { mutate, data, error, loading };
+}
+
+/**
  * React hook for Open the native macOS folder picker dialog and return the selected path
  */
 export function useOpenFolderDialog(): UseMutationResult<OpenFolderDialogInput, OpenFolderDialogOutput> {
@@ -589,6 +860,129 @@ export function useOpenFolderDialog(): UseMutationResult<OpenFolderDialogInput, 
 
     try {
       const result = await kanbotsBoardClient.openFolderDialog(input);
+      setData(result);
+      return result;
+    } catch (err: any) {
+      setError(err);
+      throw err;
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  return { mutate, data, error, loading };
+}
+
+/**
+ * React hook for Read Tweaks panel settings from .kanbots/config.json for a workspace
+ *
+ * Dependencies (1 primitive, 0 serialized):
+ *   - input?.workspacePath (string - O(1) comparison)
+ */
+export function useGetTweaks(
+  input: GetTweaksInput = {},
+  options?: { enabled?: boolean; refetchInterval?: number }
+): UseQueryResult<GetTweaksOutput> {
+  const [data, setData] = useState<GetTweaksOutput | undefined>();
+  const [error, setError] = useState<Error | undefined>();
+  const [loading, setLoading] = useState(false);
+
+  const fetch = useCallback(async () => {
+    if (options?.enabled === false) return;
+
+    setLoading(true);
+    setError(undefined);
+
+    try {
+      const result = await kanbotsBoardClient.getTweaks(input);
+      setData(result);
+    } catch (err: any) {
+      setError(err);
+    } finally {
+      setLoading(false);
+    }
+  }, [input?.workspacePath, options?.enabled]);
+
+  useEffect(() => {
+    fetch();
+
+    if (options?.refetchInterval) {
+      const interval = setInterval(fetch, options.refetchInterval);
+      return () => clearInterval(interval);
+    }
+  }, [fetch, options?.refetchInterval]);
+
+  return { data, error, loading, refetch: fetch };
+}
+
+/**
+ * React hook for Save Tweaks panel settings to .kanbots/config.json for a workspace
+ */
+export function useSaveTweaks(): UseMutationResult<SaveTweaksInput, SaveTweaksOutput> {
+  const [data, setData] = useState<SaveTweaksOutput | undefined>();
+  const [error, setError] = useState<Error | undefined>();
+  const [loading, setLoading] = useState(false);
+
+  const mutate = useCallback(async (input: SaveTweaksInput): Promise<SaveTweaksOutput> => {
+    setLoading(true);
+    setError(undefined);
+
+    try {
+      const result = await kanbotsBoardClient.saveTweaks(input);
+      setData(result);
+      return result;
+    } catch (err: any) {
+      setError(err);
+      throw err;
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  return { mutate, data, error, loading };
+}
+
+/**
+ * React hook for Dispatch an AI agent to work on an issue (non-blocking)
+ */
+export function useDispatchAgent(): UseMutationResult<DispatchAgentInput, DispatchAgentOutput> {
+  const [data, setData] = useState<DispatchAgentOutput | undefined>();
+  const [error, setError] = useState<Error | undefined>();
+  const [loading, setLoading] = useState(false);
+
+  const mutate = useCallback(async (input: DispatchAgentInput): Promise<DispatchAgentOutput> => {
+    setLoading(true);
+    setError(undefined);
+
+    try {
+      const result = await kanbotsBoardClient.dispatchAgent(input);
+      setData(result);
+      return result;
+    } catch (err: any) {
+      setError(err);
+      throw err;
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  return { mutate, data, error, loading };
+}
+
+/**
+ * React hook for Poll a running agent run for new output lines
+ */
+export function usePollAgentRun(): UseMutationResult<PollAgentRunInput, PollAgentRunOutput> {
+  const [data, setData] = useState<PollAgentRunOutput | undefined>();
+  const [error, setError] = useState<Error | undefined>();
+  const [loading, setLoading] = useState(false);
+
+  const mutate = useCallback(async (input: PollAgentRunInput): Promise<PollAgentRunOutput> => {
+    setLoading(true);
+    setError(undefined);
+
+    try {
+      const result = await kanbotsBoardClient.pollAgentRun(input);
       setData(result);
       return result;
     } catch (err: any) {

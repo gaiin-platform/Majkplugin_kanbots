@@ -1,6 +1,6 @@
 /**
  * Auto-generated client for KanBots Board
- * Generated at: 2026-06-01T17:44:15.111Z
+ * Generated at: 2026-06-05T20:38:28.850Z
  * Plugin version: 1.0.0
  */
 
@@ -31,10 +31,32 @@ import type {
   GetIssuesOutput,
   GetStatsInput,
   GetStatsOutput,
+  GetProvidersInput,
+  GetProvidersOutput,
+  GetRepoScriptsInput,
+  GetRepoScriptsOutput,
+  SaveRepoScriptsInput,
+  SaveRepoScriptsOutput,
+  GetHouseRulesInput,
+  GetHouseRulesOutput,
+  SaveHouseRulesInput,
+  SaveHouseRulesOutput,
   ListDirectoryInput,
   ListDirectoryOutput,
+  GetSavedWorkspaceInput,
+  GetSavedWorkspaceOutput,
+  SaveWorkspaceInput,
+  SaveWorkspaceOutput,
   OpenFolderDialogInput,
-  OpenFolderDialogOutput
+  OpenFolderDialogOutput,
+  GetTweaksInput,
+  GetTweaksOutput,
+  SaveTweaksInput,
+  SaveTweaksOutput,
+  DispatchAgentInput,
+  DispatchAgentOutput,
+  PollAgentRunInput,
+  PollAgentRunOutput
 } from './types';
 
 export class KanbotsBoardClient {
@@ -74,7 +96,7 @@ export class KanbotsBoardClient {
   }
 
   /**
-   * Check whether KanBots is running and return its URL
+   * Check whether KanBots is running and return its URL, plus the active MAJK AI provider info
    */
   async getStatus(input: GetStatusInput = {}): Promise<GetStatusOutput> {
     return this.request<GetStatusInput, GetStatusOutput>('getStatus', input);
@@ -165,6 +187,41 @@ export class KanbotsBoardClient {
   }
 
   /**
+   * List all MAJK AI providers registered via ctx.majk.ai providers API, with active provider/model info
+   */
+  async getProviders(input: GetProvidersInput = {}): Promise<GetProvidersOutput> {
+    return this.request<GetProvidersInput, GetProvidersOutput>('getProviders', input);
+  }
+
+  /**
+   * Read dev/setup/cleanup scripts from .kanbots/config.json for a workspace
+   */
+  async getRepoScripts(input: GetRepoScriptsInput = {}): Promise<GetRepoScriptsOutput> {
+    return this.request<GetRepoScriptsInput, GetRepoScriptsOutput>('getRepoScripts', input);
+  }
+
+  /**
+   * Save dev/setup/cleanup scripts to .kanbots/config.json
+   */
+  async saveRepoScripts(input: SaveRepoScriptsInput = {}): Promise<SaveRepoScriptsOutput> {
+    return this.request<SaveRepoScriptsInput, SaveRepoScriptsOutput>('saveRepoScripts', input);
+  }
+
+  /**
+   * Read the house rules from .kanbots/config.json for a workspace
+   */
+  async getHouseRules(input: GetHouseRulesInput = {}): Promise<GetHouseRulesOutput> {
+    return this.request<GetHouseRulesInput, GetHouseRulesOutput>('getHouseRules', input);
+  }
+
+  /**
+   * Save house rules to .kanbots/config.json for a workspace
+   */
+  async saveHouseRules(input: SaveHouseRulesInput = {}): Promise<SaveHouseRulesOutput> {
+    return this.request<SaveHouseRulesInput, SaveHouseRulesOutput>('saveHouseRules', input);
+  }
+
+  /**
    * List subdirectories in a path (used for folder-picker autocomplete)
    */
   async listDirectory(input: ListDirectoryInput = {}): Promise<ListDirectoryOutput> {
@@ -172,10 +229,52 @@ export class KanbotsBoardClient {
   }
 
   /**
+   * Return the last-used workspace path and recent workspaces, persisted on disk (survives plugin restarts)
+   */
+  async getSavedWorkspace(input: GetSavedWorkspaceInput = {}): Promise<GetSavedWorkspaceOutput> {
+    return this.request<GetSavedWorkspaceInput, GetSavedWorkspaceOutput>('getSavedWorkspace', input);
+  }
+
+  /**
+   * Persist the selected workspace path to disk so it survives plugin restarts and iframe reloads
+   */
+  async saveWorkspace(input: SaveWorkspaceInput = {}): Promise<SaveWorkspaceOutput> {
+    return this.request<SaveWorkspaceInput, SaveWorkspaceOutput>('saveWorkspace', input);
+  }
+
+  /**
    * Open the native macOS folder picker dialog and return the selected path
    */
   async openFolderDialog(input: OpenFolderDialogInput = {}): Promise<OpenFolderDialogOutput> {
     return this.request<OpenFolderDialogInput, OpenFolderDialogOutput>('openFolderDialog', input);
+  }
+
+  /**
+   * Read Tweaks panel settings from .kanbots/config.json for a workspace
+   */
+  async getTweaks(input: GetTweaksInput = {}): Promise<GetTweaksOutput> {
+    return this.request<GetTweaksInput, GetTweaksOutput>('getTweaks', input);
+  }
+
+  /**
+   * Save Tweaks panel settings to .kanbots/config.json for a workspace
+   */
+  async saveTweaks(input: SaveTweaksInput): Promise<SaveTweaksOutput> {
+    return this.request<SaveTweaksInput, SaveTweaksOutput>('saveTweaks', input);
+  }
+
+  /**
+   * Dispatch an AI agent to work on an issue (non-blocking). Returns a runId immediately.
+   */
+  async dispatchAgent(input: DispatchAgentInput): Promise<DispatchAgentOutput> {
+    return this.request<DispatchAgentInput, DispatchAgentOutput>('dispatchAgent', input);
+  }
+
+  /**
+   * Poll a running agent run for new output lines since a cursor offset.
+   */
+  async pollAgentRun(input: PollAgentRunInput): Promise<PollAgentRunOutput> {
+    return this.request<PollAgentRunInput, PollAgentRunOutput>('pollAgentRun', input);
   }
 }
 

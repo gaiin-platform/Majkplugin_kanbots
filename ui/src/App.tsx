@@ -9,7 +9,8 @@
  *   - Dispatch button per card
  */
 
-import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import { useState, useEffect, useLayoutEffect, useCallback, useRef, useMemo } from 'react';
+import { PluginThemeProvider, usePluginTheme } from '@majkapp/plugin-theme';
 import ReactDOM from 'react-dom';
 import {
   DndContext,
@@ -32,49 +33,100 @@ import {
   useGetActivity,
   useGetWorkspaceInfo,
   useGetStats,
+  useGetProviders,
+  useGetSavedWorkspace,
+  useSaveWorkspace,
+  useGetTweaks,
+  useSaveTweaks,
+  useDispatchAgent,
+  usePollAgentRun,
 } from './generated/hooks';
+import { TweaksPanel, type TweaksState } from './components/TweaksPanel';
+import { AgentRunPanel } from './components/AgentRunPanel';
 
-// ─── Design tokens (hex equivalents of real KanBots oklch tokens) ─────────────
+// ─── Design tokens — CSS variable references (resolved at render from theme class) ──
 const T = {
-  bg:         '#111110',
-  bgSidebar:  '#141312',
-  bgCard:     '#1c1b1a',
-  bgHov:      '#222120',
-  bgInput:    '#1a1917',
-  bgBadge:    '#2a2927',
-  bgPanel:    '#191817',
-  hair:       '#2e2c2a',
-  hairSoft:   '#232120',
-  ink:        '#f5f0eb',
-  ink1:       '#ddd7d0',
-  ink2:       '#a89f97',
-  ink3:       '#6e6560',
-  ink4:       '#46403c',
-  accent:     '#c4703a',
-  accentSoft: 'rgba(196,112,58,0.14)',
-  accentLine: 'rgba(196,112,58,0.4)',
-  accentInk:  '#2d1a0e',
-  running:    '#c4703a',
-  awaiting:   '#c4a83a',
-  review:     '#3ac47a',
-  failed:     '#c43a3a',
-  queued:     '#3a7ac4',
-  green:      '#3ac47a',
-  amber:      '#c4a83a',
-  red:        '#c43a3a',
-  blue:       '#3a7ac4',
-  purple:     '#7a5cc4',
+  bg:         'var(--kb-bg)',
+  bgSidebar:  'var(--kb-bg-sidebar)',
+  bgCard:     'var(--kb-bg-card)',
+  bgHov:      'var(--kb-bg-hov)',
+  bgInput:    'var(--kb-bg-input)',
+  bgBadge:    'var(--kb-bg-badge)',
+  bgPanel:    'var(--kb-bg-panel)',
+  bgModal:    'var(--kb-bg-modal)',
+  bgModalAlt: 'var(--kb-bg-modal-alt)',
+  bgFooter:   'var(--kb-bg-footer)',
+  bgDark:     'var(--kb-bg-dark)',
+  bgColHdr:   'var(--kb-bg-col-hdr)',
+  hair:       'var(--kb-hair)',
+  hairSoft:   'var(--kb-hair-soft)',
+  ink:        'var(--kb-ink)',
+  ink1:       'var(--kb-ink1)',
+  ink2:       'var(--kb-ink2)',
+  ink3:       'var(--kb-ink3)',
+  ink4:       'var(--kb-ink4)',
+  accent:     'var(--kb-accent)',
+  accentSoft: 'var(--kb-accent-soft)',
+  accentLine: 'var(--kb-accent-line)',
+  accentInk:  'var(--kb-accent-ink)',
+  running:    'var(--kb-running)',
+  awaiting:   'var(--kb-awaiting)',
+  review:     'var(--kb-review)',
+  failed:     'var(--kb-failed)',
+  queued:     'var(--kb-queued)',
+  green:      'var(--kb-green)',
+  amber:      'var(--kb-amber)',
+  red:        'var(--kb-red)',
+  blue:       'var(--kb-blue)',
+  purple:     'var(--kb-purple)',
   mono:       "'JetBrains Mono', 'SF Mono', ui-monospace, Menlo, monospace",
   sans:       "-apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif",
+  // Avatar
+  avatarBg:   'var(--kb-avatar-bg)',
+  // Button states
+  btnPress:   'var(--kb-btn-press)',
+  btnHover:   'var(--kb-btn-hover)',
+  // Accent alpha variants
+  accentA04:  'var(--kb-accent-a04)',
+  accentA07:  'var(--kb-accent-a07)',
+  accentA12:  'var(--kb-accent-a12)',
+  accentA15:  'var(--kb-accent-a15)',
+  accentA20:  'var(--kb-accent-a20)',
+  accentA35:  'var(--kb-accent-a35)',
+  accentA50:  'var(--kb-accent-a50)',
+  // Delete hover
+  deleteHov:  'var(--kb-delete-hov)',
+  // Green soft (active default banner)
+  greenSoftBg:     'var(--kb-green-soft-bg)',
+  greenSoftBorder: 'var(--kb-green-soft-border)',
+  // Agent pill bg/border
+  pillRunBg:     'var(--kb-pill-run-bg)',
+  pillRunBorder: 'var(--kb-pill-run-border)',
+  pillBlkBg:     'var(--kb-pill-blk-bg)',
+  pillBlkBorder: 'var(--kb-pill-blk-border)',
+  pillQueBg:     'var(--kb-pill-que-bg)',
+  pillQueBorder: 'var(--kb-pill-que-border)',
 } as const;
+
+// ─── Tag colour tokens (CSS-variable backed) ───────────────────────────────────
+const TAG_COLOR_VARS: Record<string, { bg: string; fg: string; border: string }> = {
+  FEAT:     { bg: 'var(--kb-tag-feat-bg)',  fg: 'var(--kb-tag-feat-fg)',  border: 'var(--kb-tag-feat-border)'  },
+  BUG:      { bg: 'var(--kb-tag-bug-bg)',   fg: 'var(--kb-tag-bug-fg)',   border: 'var(--kb-tag-bug-border)'   },
+  FIX:      { bg: 'var(--kb-tag-bug-bg)',   fg: 'var(--kb-tag-bug-fg)',   border: 'var(--kb-tag-bug-border)'   },
+  CHORE:    { bg: 'var(--kb-tag-chore-bg)', fg: 'var(--kb-tag-chore-fg)', border: 'var(--kb-tag-chore-border)' },
+  IMPL:     { bg: 'var(--kb-tag-impl-bg)',  fg: 'var(--kb-tag-impl-fg)',  border: 'var(--kb-tag-impl-border)'  },
+  DOCS:     { bg: 'var(--kb-tag-docs-bg)',  fg: 'var(--kb-tag-docs-fg)',  border: 'var(--kb-tag-docs-border)'  },
+  INFRA:    { bg: 'var(--kb-tag-infra-bg)', fg: 'var(--kb-tag-infra-fg)', border: 'var(--kb-tag-infra-border)' },
+  AUTOPILOT:{ bg: 'var(--kb-tag-auto-bg)',  fg: 'var(--kb-tag-auto-fg)',  border: 'var(--kb-tag-auto-border)'  },
+};
 
 // ─── Column definitions ────────────────────────────────────────────────────────
 const COLUMNS = [
-  { id: 'inbox',      label: 'Inbox',       glyph: '#6e6560', glow: false, dotColor: '#6e6560' },
-  { id: 'todo',       label: 'Todo',        glyph: '#3a7ac4', glow: false, dotColor: '#3a7ac4' },
-  { id: 'inProgress', label: 'In Progress', glyph: '#c4703a', glow: true,  dotColor: '#c4703a' },
-  { id: 'review',     label: 'Review',      glyph: '#3ac47a', glow: true,  dotColor: '#3ac47a' },
-  { id: 'done',       label: 'Done',        glyph: '#46403c', glow: false, dotColor: '#46403c' },
+  { id: 'inbox',      label: 'Inbox',       glyph: 'var(--kb-ink4)',    glow: false, dotColor: 'var(--kb-ink4)'    },
+  { id: 'todo',       label: 'Todo',        glyph: 'var(--kb-queued)',  glow: false, dotColor: 'var(--kb-queued)'  },
+  { id: 'inProgress', label: 'In Progress', glyph: 'var(--kb-running)', glow: true,  dotColor: 'var(--kb-running)' },
+  { id: 'review',     label: 'Review',      glyph: 'var(--kb-review)',  glow: true,  dotColor: 'var(--kb-review)'  },
+  { id: 'done',       label: 'Done',        glyph: 'var(--kb-ink4)',    glow: false, dotColor: 'var(--kb-ink4)'    },
 ] as const;
 type ColId = typeof COLUMNS[number]['id'];
 
@@ -90,16 +142,8 @@ const TAG_MAP: Record<string, string> = {
   docs: 'DOCS', implementation: 'IMPL', impl: 'IMPL', autopilot: 'AUTOPILOT',
 };
 
-const TAG_COLOR: Record<string, { bg: string; fg: string; border: string }> = {
-  FEAT:     { bg: 'rgba(58,122,196,0.15)',  fg: '#6aa8d8', border: 'rgba(58,122,196,0.3)'  },
-  BUG:      { bg: 'rgba(196,58,58,0.15)',   fg: '#d47070', border: 'rgba(196,58,58,0.3)'   },
-  FIX:      { bg: 'rgba(196,58,58,0.15)',   fg: '#d47070', border: 'rgba(196,58,58,0.3)'   },
-  CHORE:    { bg: 'rgba(110,101,96,0.2)',   fg: '#a89f97', border: 'rgba(110,101,96,0.3)'  },
-  IMPL:     { bg: 'rgba(196,112,58,0.15)',  fg: '#d4884a', border: 'rgba(196,112,58,0.3)'  },
-  DOCS:     { bg: 'rgba(122,92,196,0.15)',  fg: '#9a7cd4', border: 'rgba(122,92,196,0.3)'  },
-  INFRA:    { bg: 'rgba(58,196,122,0.15)',  fg: '#4ad484', border: 'rgba(58,196,122,0.3)'  },
-  AUTOPILOT:{ bg: 'rgba(196,112,58,0.2)',   fg: '#c4703a', border: 'rgba(196,112,58,0.4)'  },
-};
+// TAG_COLOR is aliased to the CSS-variable-backed version for full theme support
+const TAG_COLOR = TAG_COLOR_VARS;
 
 // ─── Types ─────────────────────────────────────────────────────────────────────
 interface Issue {
@@ -159,16 +203,15 @@ function KbLogo({ size = 14 }: { size?: number }) {
 // ─────────────────────────────────────────────────────────────────────────────
 // WORKSPACE PICKER  — matches real KanBots desktop app UI
 // ─────────────────────────────────────────────────────────────────────────────
-const KB_ORANGE = '#e8611a';
-const KB_BG     = '#161514';
-const KB_CARD   = '#1e1d1c';
-const KB_BORDER = '#2a2825';
-const KB_INK    = '#f0ede8';
-const KB_INK2   = '#8a8480';
-const KB_INK3   = '#4a4440';
+const KB_ORANGE = 'var(--kb-orange)';
+const KB_BG     = 'var(--kb-ws-bg)';
+const KB_CARD   = 'var(--kb-ws-card)';
+const KB_BORDER = 'var(--kb-ws-border)';
+const KB_INK    = 'var(--kb-ws-ink)';
+const KB_INK2   = 'var(--kb-ws-ink2)';
+const KB_INK3   = 'var(--kb-ws-ink3)';
 
-function WorkspacePicker({ onSelect }: { onSelect: (p: string) => void }) {
-  const recents = loadRecents();
+function WorkspacePicker({ onSelect, recents }: { onSelect: (p: string) => void; recents: string[] }) {
   const [opening, setOpening] = useState(false);
   const [hovBtn, setHovBtn] = useState(false);
 
@@ -245,8 +288,8 @@ function WorkspacePicker({ onSelect }: { onSelect: (p: string) => void }) {
         style={{
           display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 9,
           height: 46, padding: '0 32px',
-          background: opening ? '#c44e10' : (hovBtn ? '#f0701f' : KB_ORANGE),
-          color: '#ffffff',
+          background: opening ? T.btnPress : (hovBtn ? T.btnHover : KB_ORANGE),
+          color: '#fff',
           border: 'none', borderRadius: 999,
           fontSize: 14.5, fontWeight: 600, letterSpacing: '-0.01em',
           cursor: opening ? 'default' : 'pointer',
@@ -261,7 +304,7 @@ function WorkspacePicker({ onSelect }: { onSelect: (p: string) => void }) {
             <span style={{
               width: 14, height: 14, borderRadius: '50%',
               border: '2px solid rgba(255,255,255,0.35)',
-              borderTopColor: 'white',
+              borderTopColor: '#fff',
               display: 'inline-block',
               animation: 'kb-spin 0.7s linear infinite',
             }}/>
@@ -298,19 +341,6 @@ function WorkspacePicker({ onSelect }: { onSelect: (p: string) => void }) {
         </div>
       )}
 
-      {/* Cloud sign-in link */}
-      <div style={{ marginTop: 40, fontSize: 12.5, color: KB_INK3, textAlign: 'center' }}>
-        Want team sync?{' '}
-        <span
-          role="button"
-          tabIndex={0}
-          style={{ color: KB_ORANGE, cursor: 'pointer', textDecoration: 'none' }}
-          onClick={() => window.open('https://kanbots.app', '_blank')}
-          onKeyDown={e => e.key === 'Enter' && window.open('https://kanbots.app', '_blank')}
-        >
-          Sign in to Kanbots Cloud
-        </span>
-      </div>
     </div>
   );
 }
@@ -326,8 +356,8 @@ function RecentCard({ path: p, onSelect }: { path: string; onSelect: (p: string)
       style={{
         display: 'flex', alignItems: 'center', gap: 12,
         width: '100%', padding: '10px 14px',
-        background: hov ? '#252321' : KB_CARD,
-        border: `1px solid ${hov ? '#3a3632' : KB_BORDER}`,
+        background: hov ? T.bgHov : KB_CARD,
+        border: `1px solid ${hov ? T.hair : KB_BORDER}`,
         borderRadius: 10, cursor: 'pointer', textAlign: 'left',
         color: KB_INK, fontFamily: 'inherit',
         transition: 'background 100ms ease, border-color 100ms ease',
@@ -336,7 +366,7 @@ function RecentCard({ path: p, onSelect }: { path: string; onSelect: (p: string)
       {/* Folder icon */}
       <div style={{
         width: 34, height: 34, borderRadius: 8, flexShrink: 0,
-        background: 'rgba(232,97,26,0.12)', border: '1px solid rgba(232,97,26,0.2)',
+        background: T.accentA12, border: `1px solid ${T.accentA20}`,
         display: 'flex', alignItems: 'center', justifyContent: 'center',
       }}>
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke={KB_ORANGE} strokeWidth="1.8">
@@ -380,9 +410,9 @@ function agentStatusForIssue(issue: Issue): 'idle' | 'running' | 'blocked' | 'qu
 function AgentPill({ status }: { status: ReturnType<typeof agentStatusForIssue> }) {
   if (status === 'idle') return null;
   const cfg = {
-    running: { label: 'RUNNING',        bg: 'rgba(196,112,58,0.18)', fg: T.running, border: 'rgba(196,112,58,0.4)', dot: T.running },
-    blocked: { label: 'WAITING ON YOU', bg: 'rgba(196,168,58,0.18)', fg: T.awaiting, border: 'rgba(196,168,58,0.4)', dot: T.awaiting },
-    queued:  { label: 'QUEUED',         bg: 'rgba(58,122,196,0.18)', fg: T.queued,  border: 'rgba(58,122,196,0.4)',  dot: T.queued },
+    running: { label: 'RUNNING',        bg: T.pillRunBg, fg: T.running, border: T.pillRunBorder, dot: T.running },
+    blocked: { label: 'WAITING ON YOU', bg: T.pillBlkBg, fg: T.awaiting, border: T.pillBlkBorder, dot: T.awaiting },
+    queued:  { label: 'QUEUED',         bg: T.pillQueBg, fg: T.queued,  border: T.pillQueBorder,  dot: T.queued },
   }[status];
   return (
     <span style={{
@@ -403,7 +433,7 @@ function AgentPill({ status }: { status: ReturnType<typeof agentStatusForIssue> 
 // TASK CARD (draggable)
 // ─────────────────────────────────────────────────────────────────────────────
 function TaskCard({
-  issue, selected, onSelect, onDispatch, onMove, onDelete, onEdit, isDragging = false,
+  issue, selected, onSelect, onDispatch, onMove, onDelete, onEdit, isDragging = false, activeRunId,
 }: {
   issue: Issue;
   selected?: boolean;
@@ -413,6 +443,7 @@ function TaskCard({
   onDelete: (id: string) => void;
   onEdit: (i: Issue) => void;
   isDragging?: boolean;
+  activeRunId?: string;
 }) {
   const [hov, setHov] = useState(false);
   const [menu, setMenu] = useState(false);
@@ -443,7 +474,7 @@ function TaskCard({
       onMouseLeave={() => setHov(false)}
       onClick={e => { if (!(e.target as HTMLElement).closest('button')) onSelect(issue.id); }}
       style={{
-        background: isSelected ? '#222120' : (hov ? T.bgHov : T.bgCard),
+        background: isSelected ? T.bgHov : (hov ? T.bgHov : T.bgCard),
         border: `1px solid ${isSelected ? T.accentLine : (hov ? T.hair : T.hairSoft)}`,
         borderRadius: 10, padding: '11px 12px 10px',
         display: 'flex', flexDirection: 'column', gap: 7,
@@ -483,7 +514,7 @@ function TaskCard({
               position: 'absolute', right: 0, top: 'calc(100% + 4px)',
               zIndex: 300, background: T.bgCard, border: `1px solid ${T.hair}`,
               borderRadius: 8, padding: '4px 0', minWidth: 160,
-              boxShadow: '0 8px 30px rgba(0,0,0,0.55)',
+              boxShadow: '0 8px 30px rgba(0,0,0,0.4)',
             }}>
               <div style={{ padding: '3px 12px 4px', fontSize: 9.5, color: T.ink3, textTransform: 'uppercase', letterSpacing: '0.08em', fontWeight: 700 }}>Move to</div>
               {COLUMNS.filter(c => c.id !== colId).map(c => (
@@ -504,7 +535,7 @@ function TaskCard({
               >Edit</button>
               <button onClick={() => { onDelete(issue.id); setMenu(false); }}
                 style={{ display: 'block', width: '100%', textAlign: 'left', padding: '6px 12px', background: 'transparent', border: 'none', fontSize: 12, color: T.red, cursor: 'pointer', fontFamily: 'inherit' }}
-                onMouseEnter={e => (e.currentTarget.style.background = 'rgba(196,58,58,0.1)')}
+                onMouseEnter={e => (e.currentTarget.style.background = T.deleteHov)}
                 onMouseLeave={e => (e.currentTarget.style.background = 'transparent')}
               >Delete</button>
             </div>
@@ -524,22 +555,42 @@ function TaskCard({
         </div>
       )}
 
-      {/* Footer: age + Dispatch button */}
+      {/* Footer: age + running indicator + Dispatch button */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 2 }}>
         {age && <span style={{ fontSize: 10, fontFamily: T.mono, color: T.ink4 }}>{age}</span>}
         <div style={{ flex: 1 }} />
-        {/* Dispatch button — shows on hover */}
-        <button
-          onClick={e => { e.stopPropagation(); onDispatch(issue.id); }}
-          style={{
-            height: 22, padding: '0 9px', borderRadius: 5,
-            background: hov ? T.accentSoft : 'transparent',
-            border: `1px solid ${hov ? T.accentLine : 'transparent'}`,
-            color: hov ? T.accent : 'transparent',
-            fontSize: 11, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit',
-            transition: '120ms ease', flexShrink: 0,
-          }}
-        >Dispatch ▶</button>
+        {/* Running indicator — shown when this card has an active agent run */}
+        {activeRunId && (
+          <span style={{
+            display: 'inline-flex', alignItems: 'center', gap: 4,
+            fontSize: 10, fontWeight: 700, letterSpacing: '0.04em',
+            padding: '2px 7px', borderRadius: 4,
+            background: 'rgba(232,97,26,0.15)', color: '#e8611a',
+            border: '1px solid rgba(232,97,26,0.4)',
+          }}>
+            <span style={{
+              display: 'inline-block', width: 7, height: 7,
+              borderRadius: '50%', border: '1.5px solid #e8611a',
+              borderTopColor: 'transparent',
+              animation: 'kb-spin 0.7s linear infinite', flexShrink: 0,
+            }}/>
+            RUNNING
+          </span>
+        )}
+        {/* Dispatch button — shows on hover when not already running */}
+        {!activeRunId && (
+          <button
+            onClick={e => { e.stopPropagation(); onDispatch(issue.id); }}
+            style={{
+              height: 22, padding: '0 9px', borderRadius: 5,
+              background: hov ? T.accentSoft : 'transparent',
+              border: `1px solid ${hov ? T.accentLine : 'transparent'}`,
+              color: hov ? T.accent : 'transparent',
+              fontSize: 11, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit',
+              transition: '120ms ease', flexShrink: 0,
+            }}
+          >Dispatch ▶</button>
+        )}
       </div>
     </div>
   );
@@ -553,7 +604,7 @@ function DragGhost({ issue }: { issue: Issue }) {
     <div style={{
       background: T.bgCard, border: `1px solid ${T.hair}`,
       borderRadius: 10, padding: '11px 12px', width: 270,
-      boxShadow: '0 16px 40px rgba(0,0,0,0.6)', opacity: 0.92,
+      boxShadow: '0 16px 40px rgba(0,0,0,0.4)', opacity: 0.92,
       fontFamily: T.sans,
     }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginBottom: 7 }}>
@@ -602,8 +653,8 @@ function PillBtn({ label, selected, onClick }: { label: string; selected: boolea
       onMouseLeave={() => setHov(false)}
       style={{
         height: 26, padding: '0 10px', borderRadius: 999,
-        background: selected ? 'rgba(232,97,26,0.15)' : (hov ? T.bgHov : 'transparent'),
-        border: `1px solid ${selected ? 'rgba(232,97,26,0.5)' : T.hair}`,
+        background: selected ? T.accentA15 : (hov ? T.bgHov : 'transparent'),
+        border: `1px solid ${selected ? T.accentA50 : T.hair}`,
         color: selected ? KB_ORANGE : T.ink2,
         fontSize: 11.5, fontWeight: selected ? 600 : 400,
         cursor: 'pointer', fontFamily: 'inherit',
@@ -627,7 +678,7 @@ function StartModeCard({
       onMouseLeave={() => setHov(false)}
       style={{
         flex: 1, padding: '11px 10px',
-        background: selected ? 'rgba(232,97,26,0.07)' : (hov ? T.bgHov : T.bgInput),
+        background: selected ? T.accentA07 : (hov ? T.bgHov : T.bgInput),
         border: `1.5px solid ${selected ? KB_ORANGE : (hov ? T.hair : T.hairSoft)}`,
         borderRadius: 9, cursor: 'pointer', textAlign: 'left',
         display: 'flex', flexDirection: 'column', gap: 5,
@@ -646,10 +697,15 @@ function StartModeCard({
 function TaskModal({ initial, defaultStatus, onSave, onClose, workspacePath }: {
   initial?: Issue;
   defaultStatus: ColId;
-  onSave: (d: Partial<Issue> & { title: string }) => Promise<void>;
+  onSave: (d: Partial<Issue> & { title: string; startMode?: 'spec' | 'dispatch' | 'queue' }) => Promise<void>;
   onClose: () => void;
   workspacePath: string;
 }) {
+  // Live MAJK providers for agent dropdown
+  const { data: provData } = useGetProviders();
+  const majkProviders = (provData?.providers ?? []) as { id: string; name: string; capabilities: Record<string, boolean> }[];
+  const defaultProvider = provData?.defaultProvider ?? '';
+  const defaultModel    = provData?.defaultModel ?? '';
   const isEdit = !!initial;
 
   // ── form state ──────────────────────────────────────────────────────────────
@@ -725,8 +781,12 @@ function TaskModal({ initial, defaultStatus, onSave, onClose, workspacePath }: {
     const status = isEdit
       ? (STATUS_TO_COL[initial!.status] ?? defaultStatus)
       : startModeToStatus[startMode];
+    console.log('[KanBots] TaskModal save:', { title: title.trim(), startMode, status });
     try {
-      await onSave({ title: title.trim(), body, status, priority: pri, issueType: type });
+      await onSave({
+        title: title.trim(), body, status, priority: pri, issueType: type,
+        startMode: isEdit ? undefined : startMode,
+      });
       onClose();
     } finally {
       setSaving(false);
@@ -749,12 +809,12 @@ function TaskModal({ initial, defaultStatus, onSave, onClose, workspacePath }: {
   // ── shared styles ───────────────────────────────────────────────────────────
   const S = {
     inp: {
-      width: '100%', background: '#181715', border: `1px solid ${T.hair}`,
+      width: '100%', background: T.bgInput, border: `1px solid ${T.hair}`,
       color: T.ink, borderRadius: 7, padding: '8px 11px', fontSize: 13,
       outline: 'none', fontFamily: 'inherit', boxSizing: 'border-box' as const,
     },
     sel: {
-      background: '#181715', border: `1px solid ${T.hair}`,
+      background: T.bgInput, border: `1px solid ${T.hair}`,
       color: T.ink2, borderRadius: 7, padding: '6px 10px', fontSize: 12,
       outline: 'none', fontFamily: 'inherit', cursor: 'pointer',
     },
@@ -772,7 +832,7 @@ function TaskModal({ initial, defaultStatus, onSave, onClose, workspacePath }: {
         style={{
           position: 'fixed', inset: 0,
           zIndex: 9998,
-          background: 'rgba(0,0,0,0.65)',
+          background: 'rgba(0,0,0,0.5)',
           backdropFilter: 'blur(3px)',
           animation: 'kb-scrim-in 150ms ease',
         }}
@@ -787,10 +847,10 @@ function TaskModal({ initial, defaultStatus, onSave, onClose, workspacePath }: {
         width: 'min(900px, calc(100vw - 24px))',
         maxHeight: '90vh',
         display: 'flex', flexDirection: 'column',
-        background: '#171615',
-        border: `1px solid #2e2c2a`,
+        background: T.bgModal,
+        border: `1px solid ${T.hair}`,
         borderRadius: 12,
-        boxShadow: '0 32px 80px rgba(0,0,0,0.75)',
+        boxShadow: '0 32px 80px rgba(0,0,0,0.5)',
         animation: 'kb-modal-in 150ms ease',
         overflow: 'hidden',
       }}>
@@ -880,7 +940,7 @@ function TaskModal({ initial, defaultStatus, onSave, onClose, workspacePath }: {
               <div style={{
                 display: 'flex', alignItems: 'center', gap: 2,
                 padding: '5px 8px',
-                background: '#181715', border: `1px solid ${T.hair}`,
+                background: T.bgInput, border: `1px solid ${T.hair}`,
                 borderBottom: 'none', borderRadius: '7px 7px 0 0',
               }}>
                 {['B', 'I', '</>', 'H2', 'H3', '≡', '1.', '⌖', '⎙', 'Preview'].map(tool => (
@@ -956,20 +1016,29 @@ function TaskModal({ initial, defaultStatus, onSave, onClose, workspacePath }: {
               <div style={{ height: 1, background: T.hairSoft, marginBottom: 14 }} />
               <SectionLabel>Agent</SectionLabel>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                <div style={{ flex: 1, minWidth: 120 }}>
-                  <div style={{ fontSize: 10, color: T.ink4, marginBottom: 4, letterSpacing: '0.04em' }}>assignee</div>
+                <div style={{ flex: 1, minWidth: 160 }}>
+                  <div style={{ fontSize: 10, color: T.ink4, marginBottom: 4, letterSpacing: '0.04em' }}>preferred provider</div>
                   <select style={{ ...S.sel, width: '100%' }}>
-                    <option>claude auto</option>
-                    <option>claude opus</option>
-                    <option>claude sonnet</option>
+                    {majkProviders.length === 0 ? (
+                      <option value="">⚡ MAJK default (no providers configured)</option>
+                    ) : (
+                      <>
+                        <option value="">
+                          ⚡ MAJK default{defaultProvider ? ` (${defaultProvider})` : ''}
+                        </option>
+                        {majkProviders.map(p => (
+                          <option key={p.id} value={p.id}>{p.name}</option>
+                        ))}
+                      </>
+                    )}
                   </select>
                 </div>
-                <div style={{ flex: 1, minWidth: 120 }}>
+                <div style={{ flex: 1, minWidth: 160 }}>
                   <div style={{ fontSize: 10, color: T.ink4, marginBottom: 4, letterSpacing: '0.04em' }}>model</div>
                   <select style={{ ...S.sel, width: '100%' }}>
-                    <option>auto</option>
-                    <option>claude-3-7-sonnet</option>
-                    <option>claude-opus-4</option>
+                    <option value="">
+                      auto{defaultModel ? ` (${defaultModel})` : ' (MAJK default)'}
+                    </option>
                   </select>
                 </div>
                 <div style={{ flex: 1, minWidth: 100 }}>
@@ -981,6 +1050,11 @@ function TaskModal({ initial, defaultStatus, onSave, onClose, workspacePath }: {
                   </select>
                 </div>
               </div>
+              {majkProviders.length > 0 && (
+                <div style={{ marginTop: 6, fontSize: 10.5, color: T.ink4 }}>
+                  All agent LLM calls route through the MAJK AI bridge → <span style={{ color: T.accent }}>MAJK Settings → LLM Providers</span> to manage.
+                </div>
+              )}
             </div>
 
             {/* 6 · AUTO-RUN ON EACH STEP */}
@@ -998,8 +1072,8 @@ function TaskModal({ initial, defaultStatus, onSave, onClose, workspacePath }: {
                   <label key={item.id} style={{
                     display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer',
                     padding: '5px 8px', borderRadius: 6,
-                    background: item.val ? 'rgba(232,97,26,0.04)' : 'transparent',
-                    border: `1px solid ${item.val ? 'rgba(232,97,26,0.2)' : 'transparent'}`,
+                    background: item.val ? T.accentA04 : 'transparent',
+                    border: `1px solid ${item.val ? T.accentA20 : 'transparent'}`,
                     transition: 'all 100ms ease',
                   }}>
                     <input
@@ -1045,7 +1119,7 @@ function TaskModal({ initial, defaultStatus, onSave, onClose, workspacePath }: {
           {/* RIGHT PANEL — 35% live card preview */}
           <div style={{
             flex: '0 0 35%', width: '35%', padding: '18px 16px',
-            background: '#131211',
+            background: T.bgDark,
             display: 'flex', flexDirection: 'column', gap: 10,
             overflowY: 'auto',
           }}>
@@ -1080,7 +1154,7 @@ function TaskModal({ initial, defaultStatus, onSave, onClose, workspacePath }: {
                 <span style={{
                   fontSize: 9, fontWeight: 700, letterSpacing: '0.06em',
                   padding: '2px 7px', borderRadius: 10,
-                  background: 'rgba(58,122,196,0.18)', color: T.blue, border: '1px solid rgba(58,122,196,0.4)',
+                  background: T.pillQueBg, color: T.blue, border: `1px solid ${T.pillQueBorder}`,
                   fontFamily: T.mono,
                 }}>
                   QUEUED
@@ -1120,7 +1194,7 @@ function TaskModal({ initial, defaultStatus, onSave, onClose, workspacePath }: {
           borderTop: `1px solid ${T.hairSoft}`,
           flexShrink: 0,
           gap: 10,
-          background: '#141312',
+          background: T.bgFooter,
         }}>
           {/* Left: action description */}
           <div style={{ fontSize: 11, color: T.ink4, flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
@@ -1149,7 +1223,7 @@ function TaskModal({ initial, defaultStatus, onSave, onClose, workspacePath }: {
                 disabled={!title.trim() || saving}
                 style={{
                   height: 32, padding: '0 15px',
-                  background: !title.trim() || saving ? '#6b3010' : KB_ORANGE,
+                  background: !title.trim() || saving ? T.accentA35 : KB_ORANGE,
                   color: !title.trim() || saving ? 'rgba(255,255,255,0.45)' : '#fff',
                   border: 'none', borderRight: `1px solid rgba(0,0,0,0.25)`,
                   fontSize: 12, fontWeight: 600,
@@ -1161,7 +1235,7 @@ function TaskModal({ initial, defaultStatus, onSave, onClose, workspacePath }: {
               </button>
               <button style={{
                 height: 32, width: 28,
-                background: !title.trim() ? '#6b3010' : KB_ORANGE,
+                background: !title.trim() ? T.accentA35 : KB_ORANGE,
                 color: !title.trim() ? 'rgba(255,255,255,0.35)' : '#fff',
                 border: 'none', fontSize: 11,
                 cursor: 'pointer', fontFamily: 'inherit',
@@ -1182,12 +1256,15 @@ function TaskModal({ initial, defaultStatus, onSave, onClose, workspacePath }: {
 // ─────────────────────────────────────────────────────────────────────────────
 // DETAIL PANEL (right side)
 // ─────────────────────────────────────────────────────────────────────────────
-function DetailPanel({ issue, workspacePath, onClose, onEdit, onDispatch }: {
+function DetailPanel({ issue, workspacePath, onClose, onEdit, onDispatch, activeRunId, onAgentApprove, onAgentRetry }: {
   issue: Issue;
   workspacePath: string;
   onClose: () => void;
   onEdit: (i: Issue) => void;
   onDispatch: (id: string) => void;
+  activeRunId?: string;
+  onAgentApprove?: (issueId: string) => void;
+  onAgentRetry?: (issueId: string) => void;
 }) {
   const tag = tagLabel(issue.issueType);
   const tc = tag ? (TAG_COLOR[tag] ?? null) : null;
@@ -1291,28 +1368,38 @@ function DetailPanel({ issue, workspacePath, onClose, onEdit, onDispatch }: {
         ))}
       </div>
 
-      {/* Run thread area (placeholder for live agent output) */}
-      <div style={sectionHdr}>Agent Thread</div>
-      <div style={{
-        margin: '4px 16px 16px',
-        background: T.bgInput, border: `1px solid ${T.hairSoft}`,
-        borderRadius: 8, padding: '10px 12px', minHeight: 80,
-        fontSize: 11.5, fontFamily: T.mono, color: T.ink3, lineHeight: 1.7,
-      }}>
-        {agentStatus === 'running' && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: 7, color: T.running }}>
-            <span className="kb-pulse" style={{ width: 7, height: 7, borderRadius: '50%', background: T.running, flexShrink: 0 }}/>
-            <span>Agent running…</span>
+      {/* Run thread area — live AgentRunPanel or static placeholder */}
+      <div style={{ ...sectionHdr, borderTop: `1px solid ${T.hairSoft}` }}>Agent Thread</div>
+      <div style={{ margin: '4px 16px 16px' }}>
+        {activeRunId ? (
+          <AgentRunPanel
+            runId={activeRunId}
+            issueTitle={issue.title}
+            onApprove={onAgentApprove ? () => onAgentApprove(issue.id) : undefined}
+            onRetry={onAgentRetry ? () => onAgentRetry(issue.id) : undefined}
+          />
+        ) : (
+          <div style={{
+            background: T.bgInput, border: `1px solid ${T.hairSoft}`,
+            borderRadius: 8, padding: '10px 12px', minHeight: 80,
+            fontSize: 11.5, fontFamily: T.mono, color: T.ink3, lineHeight: 1.7,
+          }}>
+            {agentStatus === 'running' && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: 7, color: T.running }}>
+                <span className="kb-pulse" style={{ width: 7, height: 7, borderRadius: '50%', background: T.running, flexShrink: 0 }}/>
+                <span>Agent running…</span>
+              </div>
+            )}
+            {agentStatus === 'blocked' && (
+              <div style={{ color: T.awaiting }}>⚠ Awaiting decision</div>
+            )}
+            {agentStatus === 'queued' && (
+              <div style={{ color: T.queued }}>Queued — waiting to be dispatched</div>
+            )}
+            {agentStatus === 'idle' && (
+              <div style={{ color: T.ink4 }}>No active agent run</div>
+            )}
           </div>
-        )}
-        {agentStatus === 'blocked' && (
-          <div style={{ color: T.awaiting }}>⚠ Awaiting decision</div>
-        )}
-        {agentStatus === 'queued' && (
-          <div style={{ color: T.queued }}>Queued — waiting to be dispatched</div>
-        )}
-        {agentStatus === 'idle' && (
-          <div style={{ color: T.ink4 }}>No active agent run</div>
         )}
       </div>
 
@@ -1353,7 +1440,7 @@ function DetailPanel({ issue, workspacePath, onClose, onEdit, onDispatch }: {
 // ─────────────────────────────────────────────────────────────────────────────
 // BOARD COLUMN (droppable)
 // ─────────────────────────────────────────────────────────────────────────────
-function BoardColumn({ col, issues, selectedId, onSelect, onDispatch, onMove, onDelete, onEdit, onAdd, dragActiveId }: {
+function BoardColumn({ col, issues, selectedId, onSelect, onDispatch, onMove, onDelete, onEdit, onAdd, dragActiveId, activeRunIds }: {
   col: typeof COLUMNS[number];
   issues: Issue[];
   selectedId: string | null;
@@ -1364,6 +1451,7 @@ function BoardColumn({ col, issues, selectedId, onSelect, onDispatch, onMove, on
   onEdit: (i: Issue) => void;
   onAdd: () => void;
   dragActiveId: string | null;
+  activeRunIds?: Record<string, string>;
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: `col:${col.id}` });
   const [hov, setHov] = useState(false);
@@ -1377,7 +1465,7 @@ function BoardColumn({ col, issues, selectedId, onSelect, onDispatch, onMove, on
         flex: '0 0 270px', minWidth: 0,
         display: 'flex', flexDirection: 'column',
         borderRight: `1px solid ${T.hairSoft}`,
-        background: isOver ? 'rgba(196,112,58,0.04)' : 'transparent',
+        background: isOver ? T.accentA04 : 'transparent',
         transition: 'background 120ms',
         minHeight: 0,
       }}
@@ -1424,6 +1512,7 @@ function BoardColumn({ col, issues, selectedId, onSelect, onDispatch, onMove, on
               onDelete={onDelete}
               onEdit={onEdit}
               isDragging={dragActiveId === issue.id}
+              activeRunId={activeRunIds?.[issue.id]}
             />
           ))
         )}
@@ -1436,7 +1525,7 @@ function BoardColumn({ col, issues, selectedId, onSelect, onDispatch, onMove, on
 // SIDEBAR USER DROPDOWN + PLACEHOLDER MODALS
 // ─────────────────────────────────────────────────────────────────────────────
 
-type WsAction = 'archive'|'stats'|'providers'|'cloud'|'houserules'|'reposcripts'|'repos'|'cardtemplates'|'settings';
+type WsAction = 'archive'|'stats'|'providers'|'houserules'|'reposcripts'|'repos'|'cardtemplates'|'settings';
 
 /** Generic "coming soon" placeholder modal for sidebar actions */
 function WsActionModal({ title, icon, onClose }: { title: string; icon: string; onClose: () => void }) {
@@ -1449,14 +1538,14 @@ function WsActionModal({ title, icon, onClose }: { title: string; icon: string; 
   const content = (
     <>
       {/* Backdrop */}
-      <div onClick={onClose} style={{ position: 'fixed', inset: 0, zIndex: 9998, background: 'rgba(0,0,0,0.55)' }} />
+      <div onClick={onClose} style={{ position: 'fixed', inset: 0, zIndex: 9998, background: 'rgba(0,0,0,0.45)' }} />
       {/* Dialog */}
       <div style={{
         position: 'fixed', top: '50%', left: '50%',
         transform: 'translate(-50%,-50%)',
         zIndex: 9999, width: 480,
-        background: '#1c1b1a', border: `1px solid ${T.hair}`,
-        borderRadius: 14, boxShadow: '0 24px 64px rgba(0,0,0,0.7)',
+        background: T.bgModal, border: `1px solid ${T.hair}`,
+        borderRadius: 14, boxShadow: '0 24px 64px rgba(0,0,0,0.45)',
         display: 'flex', flexDirection: 'column',
         animation: 'kb-modal-in 150ms ease',
         fontFamily: T.sans,
@@ -1500,8 +1589,7 @@ function WsActionModal({ title, icon, onClose }: { title: string; icon: string; 
 const SIDEBAR_MENU_ITEMS: { id: WsAction; icon: string; label: string; mono?: boolean; active?: boolean }[] = [
   { id: 'archive',       icon: '📦', label: 'Archive'        },
   { id: 'stats',         icon: '📊', label: 'Stats & cost'   },
-  { id: 'providers',     icon: '⚡', label: 'Providers'      },
-  { id: 'cloud',         icon: '☁️', label: 'Cloud'          },
+  { id: 'providers',     icon: '⚡', label: 'MAJK Providers'  },
   { id: 'houserules',    icon: '📜', label: 'House rules',    active: true },
   { id: 'reposcripts',   icon: '>_', label: 'Repo scripts',   mono: true },
   { id: 'repos',         icon: '📋', label: 'Repos'          },
@@ -1512,8 +1600,7 @@ const SIDEBAR_MENU_ITEMS: { id: WsAction; icon: string; label: string; mono?: bo
 const WS_ACTION_META: Record<WsAction, { title: string; icon: string }> = {
   archive:       { title: 'Archive',          icon: '📦' },
   stats:         { title: 'Stats & cost',      icon: '📊' },
-  providers:     { title: 'Providers',         icon: '⚡' },
-  cloud:         { title: 'Cloud',             icon: '☁️' },
+  providers:     { title: 'MAJK Providers',    icon: '⚡' },
   houserules:    { title: 'House rules',       icon: '📜' },
   reposcripts:   { title: 'Repo scripts',      icon: '>_' },
   repos:         { title: 'Repos',             icon: '📋' },
@@ -1534,9 +1621,9 @@ function SidebarMenuItem({ item, onClick }: {
       style={{
         display: 'flex', alignItems: 'center', gap: 10,
         width: '100%', padding: '10px 16px',
-        background: item.active ? '#2f2b24' : (hov ? '#2a2a2a' : 'transparent'),
+        background: item.active ? T.accentA12 : (hov ? T.bgHov : 'transparent'),
         border: 'none',
-        color: item.active ? KB_ORANGE : '#c8c4c0',
+        color: item.active ? KB_ORANGE : T.ink2,
         fontSize: 13, cursor: 'pointer', fontFamily: 'inherit',
         textAlign: 'left',
         transition: 'background 80ms ease',
@@ -1545,7 +1632,7 @@ function SidebarMenuItem({ item, onClick }: {
       <span style={{
         fontSize: item.mono ? 11 : 14, width: 20, textAlign: 'center', flexShrink: 0,
         fontFamily: item.mono ? T.mono : 'inherit',
-        color: item.active ? KB_ORANGE : '#6e6560',
+        color: item.active ? KB_ORANGE : T.ink4,
       }}>{item.icon}</span>
       <span style={{ fontFamily: item.mono ? T.mono : 'inherit', fontSize: item.mono ? 12 : 13 }}>{item.label}</span>
       {item.active && (
@@ -1599,10 +1686,10 @@ function SidebarUserDropdown({ anchorRect, totalIssues, onClose, onAction }: {
         zIndex: 9999,
         minWidth: 260,
         width: anchorRect.width,
-        background: '#1e1e1e',
-        border: '1px solid #2a2a2a',
+        background: T.bgModal,
+        border: `1px solid ${T.hair}`,
         borderRadius: 10,
-        boxShadow: '0 -8px 40px rgba(0,0,0,0.7)',
+        boxShadow: '0 -8px 40px rgba(0,0,0,0.4)',
         overflow: 'hidden',
         fontFamily: T.sans,
         animation: 'sb-menu-in 130ms ease',
@@ -1620,7 +1707,7 @@ function SidebarUserDropdown({ anchorRect, totalIssues, onClose, onAction }: {
       </div>
 
       {/* Divider */}
-      <div style={{ height: 1, background: '#2a2a2a' }} />
+      <div style={{ height: 1, background: T.hair }} />
 
       {/* Pinned bottom card (mirrors the sidebar card) */}
       <div style={{
@@ -1628,25 +1715,25 @@ function SidebarUserDropdown({ anchorRect, totalIssues, onClose, onAction }: {
         padding: '10px 14px', cursor: 'pointer',
       }}
       onClick={onClose}
-      onMouseEnter={e => (e.currentTarget.style.background = '#252525')}
+      onMouseEnter={e => (e.currentTarget.style.background = T.bgHov)}
       onMouseLeave={e => (e.currentTarget.style.background = 'transparent')}
       >
         <div style={{
           width: 28, height: 28, borderRadius: '50%', flexShrink: 0,
-          background: '#c084fc',
+          background: T.avatarBg,
           display: 'flex', alignItems: 'center', justifyContent: 'center',
           fontSize: 12, fontWeight: 700, color: '#fff',
         }}>Y</div>
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontSize: 13, fontWeight: 700, color: '#f0ede8', marginBottom: 2 }}>you</div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 11, color: '#8a8480' }}>
-            <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#3ac47a', flexShrink: 0, display: 'inline-block' }} />
+          <div style={{ fontSize: 13, fontWeight: 700, color: T.ink1, marginBottom: 2 }}>you</div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 11, color: T.ink3 }}>
+            <span style={{ width: 6, height: 6, borderRadius: '50%', background: T.green, flexShrink: 0, display: 'inline-block' }} />
             0 runs · {totalIssues} issues
           </div>
         </div>
         <span style={{
-          fontFamily: T.mono, fontSize: 10, color: '#6e6560',
-          background: '#1a1a1a', border: '1px solid #444',
+          fontFamily: T.mono, fontSize: 10, color: T.ink3,
+          background: T.bgBadge, border: `1px solid ${T.hair}`,
           borderRadius: 5, padding: '2px 6px', flexShrink: 0,
         }}>⌘K</span>
       </div>
@@ -1714,11 +1801,11 @@ function Sidebar({ workspacePath, onSwitchWorkspace, totalIssues }: {
       <div style={{ padding: '10px 8px 8px' }}>
         <button onClick={onSwitchWorkspace} style={{
           display: 'flex', alignItems: 'center', gap: 8, width: '100%', textAlign: 'left',
-          background: 'rgba(196,112,58,0.08)', border: `1px solid ${T.accentLine}`,
+          background: T.accentSoft, border: `1px solid ${T.accentLine}`,
           borderRadius: 8, padding: '7px 10px', cursor: 'pointer', color: T.ink, fontFamily: 'inherit',
         }}
         onMouseEnter={e => (e.currentTarget.style.background = T.accentSoft)}
-        onMouseLeave={e => (e.currentTarget.style.background = 'rgba(196,112,58,0.08)')}
+        onMouseLeave={e => (e.currentTarget.style.background = T.accentSoft)}
         >
           <KbLogo size={13} />
           <div style={{ minWidth: 0, flex: 1 }}>
@@ -1765,8 +1852,8 @@ function Sidebar({ workspacePath, onSwitchWorkspace, totalIssues }: {
           ? <div style={{ fontSize: 11, color: T.ink4, padding: '4px 4px' }}>No worktrees</div>
           : worktrees.map((wt: any, i: number) => (
             <div key={i} style={{
-              background: i === 0 ? 'rgba(196,112,58,0.07)' : 'transparent',
-              border: `1px solid ${i === 0 ? 'rgba(196,112,58,0.25)' : 'transparent'}`,
+              background: i === 0 ? T.accentA07 : 'transparent',
+              border: `1px solid ${i === 0 ? T.accentLine : 'transparent'}`,
               borderRadius: 6, padding: '5px 8px',
             }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
@@ -1827,7 +1914,7 @@ function Sidebar({ workspacePath, onSwitchWorkspace, totalIssues }: {
       </div>{/* end scrollable body */}
 
       {/* ── Pinned user card ──────────────────────────────── */}
-      <div style={{ flexShrink: 0, borderTop: '1px solid #333', padding: '8px 10px' }}>
+      <div style={{ flexShrink: 0, borderTop: `1px solid ${T.hair}`, padding: '8px 10px' }}>
         <div
           ref={cardRef}
           onClick={() => {
@@ -1836,28 +1923,28 @@ function Sidebar({ workspacePath, onSwitchWorkspace, totalIssues }: {
           }}
           style={{
             display: 'flex', alignItems: 'center', gap: 9,
-            background: showUserMenu ? '#2e2e2e' : '#252525',
-            border: `1.5px solid ${showUserMenu ? '#6ab4ff' : '#4a9eff'}`,
+            background: showUserMenu ? T.bgHov : T.bgCard,
+            border: `1.5px solid ${'var(--kb-user-card-border)'}`,
             borderRadius: 10,
             padding: '10px 12px',
             cursor: 'pointer',
           }}
-          onMouseEnter={e => (e.currentTarget.style.background = '#2e2e2e')}
-          onMouseLeave={e => (e.currentTarget.style.background = showUserMenu ? '#2e2e2e' : '#252525')}
+          onMouseEnter={e => (e.currentTarget.style.background = T.bgHov)}
+          onMouseLeave={e => (e.currentTarget.style.background = showUserMenu ? T.bgHov : T.bgCard)}
         >
           {/* Avatar */}
           <div style={{
             width: 28, height: 28, borderRadius: '50%', flexShrink: 0,
-            background: '#c084fc',
+            background: T.avatarBg,
             display: 'flex', alignItems: 'center', justifyContent: 'center',
             fontSize: 13, fontWeight: 700, color: '#fff',
           }}>Y</div>
 
           {/* Name + stats */}
           <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontSize: 13, fontWeight: 700, color: '#f0ede8', lineHeight: 1.2 }}>you</div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 11, color: '#8a8480', marginTop: 2 }}>
-              <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#3ac47a', flexShrink: 0, display: 'inline-block' }} />
+            <div style={{ fontSize: 13, fontWeight: 700, color: T.ink1, lineHeight: 1.2 }}>you</div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 11, color: T.ink3, marginTop: 2 }}>
+              <span style={{ width: 6, height: 6, borderRadius: '50%', background: T.green, flexShrink: 0, display: 'inline-block' }} />
               0 runs · {totalIssues} issues
             </div>
           </div>
@@ -1865,11 +1952,11 @@ function Sidebar({ workspacePath, onSwitchWorkspace, totalIssues }: {
           {/* ⌘K badge + chevron */}
           <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexShrink: 0 }}>
             <span style={{
-              fontFamily: T.mono, fontSize: 11, color: '#8a8480',
-              background: '#1a1a1a', border: '1px solid #444',
+              fontFamily: T.mono, fontSize: 11, color: T.ink3,
+              background: T.bgBadge, border: `1px solid ${T.hair}`,
               borderRadius: 6, padding: '3px 8px',
             }}>⌘K</span>
-            <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#8a8480" strokeWidth="2.5">
+            <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke={T.ink3} strokeWidth="2.5">
               <path d="M18 15l-6-6-6 6"/>
             </svg>
           </div>
@@ -1894,11 +1981,23 @@ function Sidebar({ workspacePath, onSwitchWorkspace, totalIssues }: {
         />
       )}
       {activeAction === 'providers' && (
-        <ProvidersModal
+        <MajkProvidersModal
           onClose={() => setActiveAction(null)}
         />
       )}
-      {activeAction && activeAction !== 'stats' && activeAction !== 'providers' && (
+      {activeAction === 'houserules' && (
+        <HouseRulesModal
+          workspacePath={workspacePath}
+          onClose={() => setActiveAction(null)}
+        />
+      )}
+      {activeAction === 'reposcripts' && (
+        <RepoScriptsModal
+          workspacePath={workspacePath}
+          onClose={() => setActiveAction(null)}
+        />
+      )}
+      {activeAction && activeAction !== 'stats' && activeAction !== 'providers' && activeAction !== 'houserules' && activeAction !== 'reposcripts' && (
         <WsActionModal
           title={WS_ACTION_META[activeAction].title}
           icon={WS_ACTION_META[activeAction].icon}
@@ -1919,16 +2018,16 @@ function StatCard({ label, value, subtitle, accent }: {
   return (
     <div style={{
       flex: 1,
-      background: accent ? '#2a2218' : '#1e1e1e',
+      background: accent ? T.accentSoft : T.bgModal,
       borderRadius: 10,
       padding: '16px 18px',
       borderLeft: accent ? `3px solid ${KB_ORANGE}` : '3px solid transparent',
       display: 'flex', flexDirection: 'column', gap: 4,
       minWidth: 0,
     }}>
-      <div style={{ fontSize: 10, fontWeight: 700, color: '#6e6560', textTransform: 'uppercase', letterSpacing: '0.08em' }}>{label}</div>
-      <div style={{ fontSize: 24, fontWeight: 800, color: '#f0ede8', fontFamily: T.mono, lineHeight: 1.1 }}>{value}</div>
-      <div style={{ fontSize: 11, color: '#6e6560', fontFamily: T.mono }}>{subtitle}</div>
+      <div style={{ fontSize: 10, fontWeight: 700, color: T.ink4, textTransform: 'uppercase', letterSpacing: '0.08em' }}>{label}</div>
+      <div style={{ fontSize: 24, fontWeight: 800, color: T.ink1, fontFamily: T.mono, lineHeight: 1.1 }}>{value}</div>
+      <div style={{ fontSize: 11, color: T.ink4, fontFamily: T.mono }}>{subtitle}</div>
     </div>
   );
 }
@@ -1942,7 +2041,7 @@ function SpendChart({ buckets }: { buckets: { date: string; cost: number; runs: 
   const maxVal = allZeroCost ? maxRuns : maxCost;
 
   return (
-    <div style={{ background: '#1a1a1a', borderRadius: 8, padding: '16px 14px 10px', position: 'relative' }}>
+    <div style={{ background: T.bgDark, borderRadius: 8, padding: '16px 14px 10px', position: 'relative' }}>
       {/* Bars */}
       <div style={{ display: 'flex', alignItems: 'flex-end', gap: 3, height: 72 }}>
         {buckets.map((b, i) => {
@@ -1953,7 +2052,7 @@ function SpendChart({ buckets }: { buckets: { date: string; cost: number; runs: 
             <div key={i} style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'flex-end', height: 68 }}>
               <div style={{
                 width: '100%', height: barH,
-                background: isToday ? KB_ORANGE : (ratio > 0 ? '#6e3c1a' : '#2a2420'),
+                background: isToday ? KB_ORANGE : (ratio > 0 ? T.accentA35 : T.hairSoft),
                 borderRadius: '2px 2px 0 0',
                 transition: 'height 200ms ease',
               }} />
@@ -1963,8 +2062,8 @@ function SpendChart({ buckets }: { buckets: { date: string; cost: number; runs: 
       </div>
       {/* X-axis labels */}
       <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 6 }}>
-        <span style={{ fontSize: 10, color: '#6e6560', fontFamily: T.mono }}>{buckets[0]?.date ?? ''}</span>
-        <span style={{ fontSize: 10, color: '#6e6560', fontFamily: T.mono }}>today</span>
+        <span style={{ fontSize: 10, color: T.ink4, fontFamily: T.mono }}>{buckets[0]?.date ?? ''}</span>
+        <span style={{ fontSize: 10, color: T.ink4, fontFamily: T.mono }}>today</span>
       </div>
     </div>
   );
@@ -2004,7 +2103,7 @@ function StatsCostModal({ workspacePath, onClose }: {
         transform: 'translate(-50%,-50%)',
         zIndex: 9999, width: 'min(800px, calc(100vw - 24px))',
         maxHeight: '90vh', display: 'flex', flexDirection: 'column',
-        background: '#1c1b1a', border: `1px solid ${T.hair}`,
+        background: T.bgModal, border: `1px solid ${T.hair}`,
         borderRadius: 14, boxShadow: '0 24px 64px rgba(0,0,0,0.75)',
         fontFamily: T.sans, animation: 'kb-modal-in 150ms ease',
         overflow: 'hidden',
@@ -2044,7 +2143,7 @@ function StatsCostModal({ workspacePath, onClose }: {
           <div>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
               <span style={{ fontSize: 13, fontWeight: 600, color: T.ink1 }}>Spend over the last 14 days</span>
-              <span style={{ fontSize: 11, color: '#6e6560', fontFamily: T.mono }}>max $0.00 on a single day</span>
+              <span style={{ fontSize: 11, color: T.ink4, fontFamily: T.mono }}>max $0.00 on a single day</span>
             </div>
             <SpendChart buckets={buckets.length > 0 ? buckets : Array(14).fill({ date: '', cost: 0, runs: 0 })} />
           </div>
@@ -2053,13 +2152,13 @@ function StatsCostModal({ workspacePath, onClose }: {
           <div>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
               <span style={{ fontSize: 13, fontWeight: 600, color: T.ink1 }}>By workspace × provider</span>
-              <span style={{ fontSize: 11, color: '#6e6560' }}>
+              <span style={{ fontSize: 11, color: T.ink4 }}>
                 {byProvider.length === 0 ? 'no data' : `${byProvider.length} pair${byProvider.length !== 1 ? 's' : ''}`}
               </span>
             </div>
 
             {byProvider.length === 0 ? (
-              <div style={{ padding: '14px 16px', background: '#252525', borderRadius: 8, fontSize: 12, color: T.ink3 }}>
+              <div style={{ padding: '14px 16px', background: T.bgCard, borderRadius: 8, fontSize: 12, color: T.ink3 }}>
                 No agent runs yet. Dispatch your first agent to see data here.
               </div>
             ) : (
@@ -2067,7 +2166,7 @@ function StatsCostModal({ workspacePath, onClose }: {
                 {byProvider.map((row, i) => (
                   <div key={i} style={{
                     display: 'flex', alignItems: 'center', gap: 12,
-                    background: '#252525', borderRadius: 6, padding: '10px 14px',
+                    background: T.bgCard, borderRadius: 6, padding: '10px 14px',
                   }}>
                     {/* Workspace name */}
                     <span style={{ fontSize: 12, color: T.ink1, flex: 1, fontFamily: T.mono, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
@@ -2076,8 +2175,8 @@ function StatsCostModal({ workspacePath, onClose }: {
                     {/* Provider badge */}
                     <span style={{
                       fontSize: 10, fontWeight: 700, fontFamily: T.mono,
-                      background: '#3a2e10', color: '#d4a845',
-                      border: '1px solid #5a4820', borderRadius: 5,
+                      background: T.accentA15, color: T.amber,
+                      border: `1px solid ${T.accentLine}`, borderRadius: 5,
                       padding: '2px 7px', flexShrink: 0,
                     }}>{row.provider}</span>
                     {/* Cost */}
@@ -2096,9 +2195,9 @@ function StatsCostModal({ workspacePath, onClose }: {
         <div style={{
           display: 'flex', alignItems: 'center', justifyContent: 'space-between',
           padding: '12px 20px', borderTop: `1px solid ${T.hairSoft}`,
-          flexShrink: 0, background: '#181716',
+          flexShrink: 0, background: T.bgFooter,
         }}>
-          <span style={{ fontSize: 10.5, fontFamily: T.mono, color: '#6e6560', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: 1 }}>
+          <span style={{ fontSize: 10.5, fontFamily: T.mono, color: T.ink4, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: 1 }}>
             {dbPath} · all data stays on this machine.
           </span>
           <button onClick={onClose} style={{
@@ -2117,271 +2216,22 @@ function StatsCostModal({ workspacePath, onClose }: {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// AI PROVIDERS MODAL
+// MAJK PROVIDERS MODAL  (backed by ctx.majk.ai providers API)
 // ─────────────────────────────────────────────────────────────────────────────
 
-interface ProviderDef {
-  id: string;
-  title: string;
-  desc: string;
-  authText?: string;
-  authLinkText?: string;
-  actionLabel?: string;
-  configured?: boolean;
-  configuredLabel?: string;
-  extraField?: { label: string; placeholder: string; helper: string };
-}
+function MajkProvidersModal({ onClose }: { onClose: () => void }) {
+  const { data: provData, loading } = useGetProviders();
 
-const PROVIDER_DEFS: ProviderDef[] = [
-  {
-    id: 'claude-code',
-    title: 'Claude Code subscription',
-    desc: 'Use your Claude Code account session. Best for agentic runs.',
-    authText: 'Opens claude.com in your browser to complete OAuth.',
-    authLinkText: 'Learn more',
-    actionLabel: 'Sign in with Claude Code',
-  },
-  {
-    id: 'codex',
-    title: 'Codex CLI (OpenAI)',
-    desc: "Run agent tasks through OpenAI's codex CLI. Requires 'codex' on PATH.",
-    authText: "Spawns 'codex login' and opens auth.openai.com. You can also set OPENAI_API_KEY.",
-    authLinkText: 'Learn more',
-    actionLabel: 'Sign in with codex',
-  },
-  {
-    id: 'gemini',
-    title: 'Google Gemini CLI',
-    desc: "Requires 'gemini' on PATH (install via 'npm i -g @google/gemini-cli').",
-    authText: "Run 'gemini /login' in your terminal. You can also set GEMINI_API_KEY.",
-    authLinkText: 'Learn more',
-    actionLabel: 'Open sign-in instructions',
-  },
-  {
-    id: 'amp',
-    title: 'Sourcegraph Amp',
-    desc: "Requires 'amp' on PATH (install via 'npm i -g @sourcegraph/amp').",
-    authText: "Run 'amp /login'. You can also set AMP_API_KEY.",
-    authLinkText: 'Learn more',
-    actionLabel: 'Open sign-in instructions',
-  },
-  {
-    id: 'cursor',
-    title: 'Cursor Agent',
-    desc: "Requires 'cursor-agent' on PATH (install via 'curl -fsSL https://app.cursor.com/install | bash').",
-    authText: "Run 'cursor-agent login'. You can also set CURSOR_API_KEY.",
-    authLinkText: 'Learn more',
-    actionLabel: 'Open sign-in instructions',
-  },
-  {
-    id: 'copilot',
-    title: 'GitHub Copilot',
-    desc: "Requires Node on PATH (dispatcher invokes via 'npx -y @github/copilot').",
-    authText: "Run 'gh auth login' with a Copilot-enabled account. Sets up ~/.config/gh/hosts.yml.",
-    authLinkText: 'Learn more',
-    actionLabel: 'Open sign-in instructions',
-  },
-  {
-    id: 'opencode',
-    title: 'SST OpenCode',
-    desc: "Requires 'opencode' on PATH (install via 'npm i -g opencode-ai').",
-    authText: 'Run \'opencode auth\'. You can also set ANTHROPIC_API_KEY, OPENAI_API_KEY.',
-    authLinkText: 'Learn more',
-    actionLabel: 'Open sign-in instructions',
-  },
-  {
-    id: 'droid',
-    title: 'Factory Droid',
-    desc: "Requires 'droid' on PATH (install via 'curl -fsSL https://app.factory.ai/cli | sh').",
-    authText: "Run 'droid login'. You can also set FACTORY_API_KEY.",
-    authLinkText: 'Learn more',
-    actionLabel: 'Open sign-in instructions',
-  },
-  {
-    id: 'ccr',
-    title: 'Claude Code Router',
-    desc: "Route Claude Code turns through alternate providers via CCR. Requires 'ccr' on PATH.",
-    configured: true,
-    configuredLabel: '✓ Claude Code Router configured.',
-  },
-  {
-    id: 'qwen',
-    title: 'Qwen Code',
-    desc: "Requires 'qwen-code' on PATH (install via 'npm i -g @qwen-code/qwen-code').",
-    authText: "Run 'qwen-code login'. You can also set DASHSCOPE_API_KEY or QWEN_API_KEY.",
-    authLinkText: 'Learn more',
-    actionLabel: 'Open sign-in instructions',
-  },
-  {
-    id: 'acp',
-    title: 'ACP (Agent Client Protocol)',
-    desc: "Experimental transport for any agent that speaks Zed's Agent Client Protocol.",
-    authText: 'ACP delegates to whichever agent is configured.',
-    authLinkText: 'Learn more',
-    actionLabel: 'Open sign-in instructions',
-    extraField: {
-      label: 'ACP command',
-      placeholder: 'gemini --experimental-acp --yolo',
-      helper: 'Run any ACP-compatible CLI (Gemini, Cursor, etc.) via Agent Client Protocol.',
-    },
-  },
-];
-
-function ProviderCard({ provider }: { provider: ProviderDef }) {
-  const [enabled, setEnabled]   = useState(false);
-  const [acpCmd,  setAcpCmd]    = useState('');
-
-  const cardBorder = enabled ? `1px solid ${KB_ORANGE}33` : '1px solid #2a2a2a';
-
-  return (
-    <div style={{
-      background: '#1e1e1e',
-      border: cardBorder,
-      borderRadius: 10,
-      padding: '16px 18px',
-      display: 'flex',
-      flexDirection: 'column',
-      gap: 10,
-      transition: 'border-color 150ms',
-    }}>
-      {/* Row 1: title + configured badge */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-        <span style={{ fontSize: 13, fontWeight: 700, color: '#f0ede8', flex: 1 }}>
-          {provider.title}
-        </span>
-        {provider.configured && (
-          <span style={{
-            fontSize: 10, fontWeight: 700,
-            background: '#1a3a1a', color: '#4ade80',
-            border: '1px solid #2a5a2a', borderRadius: 999,
-            padding: '2px 9px', flexShrink: 0,
-          }}>configured</span>
-        )}
-      </div>
-
-      {/* Row 2: description */}
-      <div style={{ fontSize: 12, color: '#8a8480', lineHeight: 1.5 }}>
-        {provider.desc}
-      </div>
-
-      {/* If configured (CCR): show status line, no further controls */}
-      {provider.configured ? (
-        <div style={{ fontSize: 12, color: '#4ade80' }}>
-          {provider.configuredLabel}
-        </div>
-      ) : (
-        <>
-          {/* Enabled checkbox */}
-          <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', userSelect: 'none' }}>
-            <div
-              onClick={() => setEnabled(e => !e)}
-              style={{
-                width: 16, height: 16, borderRadius: 4, flexShrink: 0,
-                background: enabled ? KB_ORANGE : 'transparent',
-                border: `2px solid ${enabled ? KB_ORANGE : '#4a4440'}`,
-                display: 'flex', alignItems: 'center', justifyContent: 'center',
-                transition: 'background 120ms, border-color 120ms',
-                cursor: 'pointer',
-              }}
-            >
-              {enabled && (
-                <svg width="9" height="7" viewBox="0 0 9 7" fill="none">
-                  <path d="M1 3.5L3.5 6L8 1" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/>
-                </svg>
-              )}
-            </div>
-            <span style={{ fontSize: 12, color: '#c8c4c0' }}>Enabled</span>
-          </label>
-
-          {/* Auth instruction */}
-          {provider.authText && (
-            <div style={{ fontSize: 12, color: '#8a8480', lineHeight: 1.5 }}>
-              {provider.authText}{' '}
-              {provider.authLinkText && (
-                <span style={{ color: KB_ORANGE, cursor: 'pointer' }}>{provider.authLinkText}</span>
-              )}
-            </div>
-          )}
-
-          {/* Action button */}
-          {provider.actionLabel && (
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <button style={{
-                height: 30, padding: '0 14px', borderRadius: 7,
-                background: KB_ORANGE, color: '#fff',
-                border: 'none', fontSize: 12, fontWeight: 600,
-                cursor: 'pointer', fontFamily: 'inherit',
-                flexShrink: 0,
-              }}>{provider.actionLabel}</button>
-            </div>
-          )}
-
-          {/* Default model row */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <span style={{ fontSize: 12, color: '#8a8480', flexShrink: 0 }}>Default model</span>
-            <select style={{
-              background: '#252423', border: '1px solid #3a3836',
-              color: '#a89f97', borderRadius: 6, padding: '3px 8px',
-              fontSize: 11.5, fontFamily: 'inherit', cursor: 'pointer', outline: 'none',
-              flex: 1, maxWidth: 200,
-            }}>
-              <option value="">(none)</option>
-            </select>
-          </div>
-
-          {/* Extra ACP command field */}
-          {provider.extraField && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 5, marginTop: 2 }}>
-              <label style={{ fontSize: 11, fontWeight: 700, color: '#8a8480', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
-                {provider.extraField.label}
-              </label>
-              <input
-                value={acpCmd}
-                onChange={e => setAcpCmd(e.target.value)}
-                placeholder={provider.extraField.placeholder}
-                style={{
-                  background: '#252423', border: '1px solid #3a3836',
-                  color: '#f0ede8', borderRadius: 6, padding: '6px 10px',
-                  fontSize: 12, fontFamily: T.mono, outline: 'none', width: '100%',
-                }}
-              />
-              <div style={{ fontSize: 11, color: '#6e6560' }}>{provider.extraField.helper}</div>
-              <button style={{
-                alignSelf: 'flex-start', height: 28, padding: '0 12px', borderRadius: 6,
-                background: KB_ORANGE, color: '#fff',
-                border: 'none', fontSize: 12, fontWeight: 600,
-                cursor: 'pointer', fontFamily: 'inherit',
-              }}>Save</button>
-            </div>
-          )}
-
-          {/* Test + Save row */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, borderTop: '1px solid #2a2a2a', paddingTop: 10 }}>
-            <button style={{
-              height: 28, padding: '0 12px', borderRadius: 6,
-              background: 'transparent', color: '#c8c4c0',
-              border: '1px solid #3a3836', fontSize: 11.5,
-              cursor: 'pointer', fontFamily: 'inherit',
-            }}>Test connection</button>
-            <button style={{
-              height: 28, padding: '0 14px', borderRadius: 6,
-              background: KB_ORANGE, color: '#fff',
-              border: 'none', fontSize: 11.5, fontWeight: 600,
-              cursor: 'pointer', fontFamily: 'inherit',
-            }}>Save</button>
-          </div>
-        </>
-      )}
-    </div>
-  );
-}
-
-function ProvidersModal({ onClose }: { onClose: () => void }) {
   useEffect(() => {
     const h = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
     window.addEventListener('keydown', h);
     return () => window.removeEventListener('keydown', h);
   }, [onClose]);
+
+  const providers = (provData?.providers ?? []) as { id: string; name: string; capabilities: Record<string, boolean> }[];
+  const defaultProvider = provData?.defaultProvider ?? '';
+  const defaultModel    = provData?.defaultModel ?? '';
+  const count           = provData?.count ?? 0;
 
   const content = (
     <>
@@ -2393,10 +2243,10 @@ function ProvidersModal({ onClose }: { onClose: () => void }) {
         position: 'fixed', top: '50%', left: '50%',
         transform: 'translate(-50%,-50%)',
         zIndex: 9999,
-        width: 'min(800px, calc(100vw - 24px))',
-        height: 'min(88vh, 820px)',
+        width: 'min(680px, calc(100vw - 24px))',
+        maxHeight: 'min(88vh, 780px)',
         display: 'flex', flexDirection: 'column',
-        background: '#1c1b1a', border: `1px solid ${T.hair}`,
+        background: T.bgModal, border: `1px solid ${T.hair}`,
         borderRadius: 14, boxShadow: '0 24px 64px rgba(0,0,0,0.75)',
         fontFamily: T.sans, animation: 'kb-modal-in 150ms ease',
         overflow: 'hidden',
@@ -2406,9 +2256,10 @@ function ProvidersModal({ onClose }: { onClose: () => void }) {
         <div style={{
           display: 'flex', alignItems: 'center',
           padding: '16px 22px', borderBottom: `1px solid ${T.hairSoft}`,
-          flexShrink: 0,
+          flexShrink: 0, gap: 10,
         }}>
-          <span style={{ fontSize: 15, fontWeight: 700, color: T.ink1, flex: 1 }}>AI providers</span>
+          <span style={{ fontSize: 20 }}>⚡</span>
+          <span style={{ fontSize: 15, fontWeight: 700, color: T.ink1, flex: 1 }}>MAJK AI Providers</span>
           <button onClick={onClose} style={{
             background: 'transparent', border: 'none', color: T.ink3,
             cursor: 'pointer', fontSize: 18, lineHeight: 1, padding: '2px 6px',
@@ -2419,46 +2270,112 @@ function ProvidersModal({ onClose }: { onClose: () => void }) {
         {/* SCROLLABLE BODY */}
         <div style={{ flex: 1, overflowY: 'auto', padding: '20px 22px', display: 'flex', flexDirection: 'column', gap: 16 }}>
 
-          {/* DEFAULTS section */}
-          <div>
+          {/* Active default banner */}
+          {defaultProvider && (
             <div style={{
-              fontSize: 10, fontWeight: 700, color: '#6e6560',
-              textTransform: 'uppercase', letterSpacing: '0.1em',
-              marginBottom: 10,
-            }}>DEFAULTS</div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-              <span style={{ fontSize: 13, color: '#c8c4c0', flexShrink: 0 }}>Default provider</span>
-              <select style={{
-                background: '#252423', border: '1px solid #3a3836',
-                color: '#a89f97', borderRadius: 6, padding: '5px 10px',
-                fontSize: 12, fontFamily: 'inherit', cursor: 'pointer', outline: 'none',
-                minWidth: 160,
-              }}>
-                <option value="">(none)</option>
-                {PROVIDER_DEFS.map(p => (
-                  <option key={p.id} value={p.id}>{p.title}</option>
-                ))}
-              </select>
+              background: T.greenSoftBg, border: `1px solid ${T.greenSoftBorder}`,
+              borderRadius: 10, padding: '12px 16px',
+              display: 'flex', flexDirection: 'column', gap: 4,
+            }}>
+              <div style={{ fontSize: 11, fontWeight: 700, color: T.green, textTransform: 'uppercase', letterSpacing: '0.1em' }}>Active default</div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <span style={{ fontSize: 13, fontWeight: 600, color: T.ink }}>{defaultProvider}</span>
+                {defaultModel && (
+                  <span style={{
+                    fontSize: 11, background: T.bgBadge, border: `1px solid ${T.hair}`,
+                    color: T.ink2, borderRadius: 6, padding: '2px 8px', fontFamily: T.mono,
+                  }}>{defaultModel}</span>
+                )}
+              </div>
+              <div style={{ fontSize: 11.5, color: T.ink4 }}>All KanBots agent tasks route through this provider via the MAJK AI bridge.</div>
             </div>
+          )}
+
+          {/* Provider list */}
+          {loading ? (
+            <div style={{ color: T.ink3, fontSize: 13, textAlign: 'center', padding: '32px 0' }}>Loading MAJK providers…</div>
+          ) : providers.length === 0 ? (
+            <div style={{
+              background: T.bgModal, border: `1px solid ${T.hair}`, borderRadius: 10,
+              padding: '28px 20px', textAlign: 'center',
+            }}>
+              <div style={{ fontSize: 32, marginBottom: 10 }}>⚡</div>
+              <div style={{ fontSize: 14, fontWeight: 600, color: T.ink1, marginBottom: 6 }}>No providers configured</div>
+              <div style={{ fontSize: 12.5, color: T.ink3, lineHeight: 1.6 }}>
+                Add an AI provider in MAJK Settings → LLM Providers.<br />
+                KanBots will automatically use whichever provider is set as default.
+              </div>
+            </div>
+          ) : (
+            providers.map(p => {
+              const isDefault = p.id === defaultProvider;
+              const caps = Object.entries(p.capabilities ?? {}).filter(([, v]) => v).map(([k]) => k);
+              return (
+                <div key={p.id} style={{
+                  background: T.bgModal,
+                  border: `1px solid ${isDefault ? T.accentLine : T.hair}`,
+                  borderRadius: 10, padding: '14px 16px',
+                  display: 'flex', flexDirection: 'column', gap: 8,
+                  transition: 'border-color 150ms',
+                }}>
+                  {/* Title row */}
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <span style={{ fontSize: 13, fontWeight: 700, color: T.ink1, flex: 1 }}>{p.name}</span>
+                    <span style={{ fontSize: 10, color: T.ink3, fontFamily: T.mono }}>{p.id}</span>
+                    {isDefault && (
+                      <span style={{
+                        fontSize: 10, fontWeight: 700,
+                        background: T.accentSoft, color: KB_ORANGE,
+                        border: `1px solid ${T.accentLine}`, borderRadius: 999,
+                        padding: '2px 9px', flexShrink: 0,
+                      }}>default</span>
+                    )}
+                  </div>
+
+                  {/* Active model (when default) */}
+                  {isDefault && defaultModel && (
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <span style={{ fontSize: 11.5, color: T.ink3 }}>Active model</span>
+                      <span style={{
+                        fontSize: 11.5, background: T.bgBadge, border: `1px solid ${T.hair}`,
+                        color: T.ink2, borderRadius: 6, padding: '2px 8px', fontFamily: T.mono,
+                      }}>{defaultModel}</span>
+                    </div>
+                  )}
+
+                  {/* Capability badges */}
+                  {caps.length > 0 && (
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
+                      {caps.map(cap => (
+                        <span key={cap} style={{
+                          fontSize: 10.5, background: T.bgBadge, border: `1px solid ${T.hair}`,
+                          color: T.ink3, borderRadius: 5, padding: '2px 7px',
+                        }}>{cap}</span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })
+          )}
+
+          {/* Footer note */}
+          <div style={{ fontSize: 11.5, color: T.ink3, textAlign: 'center', paddingTop: 4, lineHeight: 1.6 }}>
+            Providers are managed in <strong style={{ color: T.ink2 }}>MAJK Settings → LLM Providers</strong>.<br />
+            KanBots routes all agent LLM calls through MAJK’s active provider — no external API keys needed here.
           </div>
-
-          {/* Divider */}
-          <div style={{ height: 1, background: '#2a2a2a' }} />
-
-          {/* Provider cards */}
-          {PROVIDER_DEFS.map(provider => (
-            <ProviderCard key={provider.id} provider={provider} />
-          ))}
-
         </div>
 
         {/* FOOTER */}
         <div style={{
           flexShrink: 0, padding: '12px 22px',
           borderTop: `1px solid ${T.hairSoft}`,
-          background: '#181716',
-          display: 'flex', justifyContent: 'flex-start',
+          background: T.bgFooter,
+          display: 'flex', alignItems: 'center', justifyContent: 'space-between',
         }}>
+          <span style={{ fontSize: 11.5, color: T.ink3 }}>
+            {count} provider{count !== 1 ? 's' : ''} registered in MAJK
+          </span>
           <button onClick={onClose} style={{
             height: 30, padding: '0 16px', borderRadius: 7,
             background: 'transparent', color: T.ink2,
@@ -2473,6 +2390,680 @@ function ProvidersModal({ onClose }: { onClose: () => void }) {
 
   return ReactDOM.createPortal(content, document.body);
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// REPO SCRIPTS MODAL
+// ─────────────────────────────────────────────────────────────────────────────
+
+const MAX_SCRIPT_BYTES = 4096;
+
+interface RepoScriptFieldProps {
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  placeholder: string;
+  helperText: string;
+}
+
+function RepoScriptField({ label, value, onChange, placeholder, helperText }: RepoScriptFieldProps) {
+  const byteLen   = new TextEncoder().encode(value).length;
+  const overLimit = byteLen > MAX_SCRIPT_BYTES;
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+      <label style={{ fontSize: 12.5, fontWeight: 600, color: T.ink1, fontFamily: T.sans }}>
+        {label}
+      </label>
+      <textarea
+        value={value}
+        onChange={e => onChange(e.target.value)}
+        placeholder={placeholder}
+        spellCheck={false}
+        rows={3}
+        style={{
+          width: '100%',
+          boxSizing: 'border-box',
+          height: 60,
+          background: T.bgInput,
+          border: `1px solid ${overLimit ? 'var(--kb-red)' : T.hair}`,
+          borderRadius: 6,
+          padding: '8px 10px',
+          color: T.ink1,
+          fontSize: 12.5,
+          fontFamily: T.mono,
+          lineHeight: 1.6,
+          resize: 'vertical',
+          outline: 'none',
+        }}
+        onFocus={e => { e.currentTarget.style.borderColor = overLimit ? 'var(--kb-red)' : KB_ORANGE; }}
+        onBlur={e => { e.currentTarget.style.borderColor = overLimit ? 'var(--kb-red)' : T.hair; }}
+      />
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
+        <span style={{ fontSize: 11, color: T.ink4, lineHeight: 1.5, flex: 1 }}>{helperText}</span>
+        <span style={{
+          fontSize: 11, fontFamily: T.mono, flexShrink: 0,
+          color: overLimit ? T.red : T.ink4,
+          fontWeight: overLimit ? 700 : 400,
+        }}>
+          {byteLen.toLocaleString()} / {MAX_SCRIPT_BYTES.toLocaleString()} bytes
+        </span>
+      </div>
+    </div>
+  );
+}
+
+function RepoScriptsModal({ workspacePath, onClose }: { workspacePath: string; onClose: () => void }) {
+  const [devServer,      setDevServer]      = useState('');
+  const [setup,          setSetup]          = useState('');
+  const [cleanup,        setCleanup]        = useState('');
+  const [savedDevServer, setSavedDevServer] = useState('');
+  const [savedSetup,     setSavedSetup]     = useState('');
+  const [savedCleanup,   setSavedCleanup]   = useState('');
+  const [configPath,     setConfigPath]     = useState('');
+  const [loading,        setLoading]        = useState(true);
+  const [saving,         setSaving]         = useState(false);
+  const [saveError,      setSaveError]      = useState('');
+  const [saveOk,         setSaveOk]         = useState(false);
+
+  const overAny =
+    new TextEncoder().encode(devServer).length > MAX_SCRIPT_BYTES ||
+    new TextEncoder().encode(setup).length     > MAX_SCRIPT_BYTES ||
+    new TextEncoder().encode(cleanup).length   > MAX_SCRIPT_BYTES;
+
+  const isDirty =
+    devServer !== savedDevServer ||
+    setup     !== savedSetup     ||
+    cleanup   !== savedCleanup;
+
+  useEffect(() => {
+    setLoading(true);
+    import('./generated/client').then(({ client }) =>
+      (client as any).getRepoScripts({ workspacePath })
+    ).then((res: any) => {
+      setDevServer(res.devServer ?? '');   setSavedDevServer(res.devServer ?? '');
+      setSetup(res.setup ?? '');           setSavedSetup(res.setup ?? '');
+      setCleanup(res.cleanup ?? '');       setSavedCleanup(res.cleanup ?? '');
+      setConfigPath(res.configPath ?? '');
+      setLoading(false);
+    }).catch(() => setLoading(false));
+  }, [workspacePath]);
+
+  const handleSave = async () => {
+    if (overAny || saving) return;
+    setSaving(true); setSaveError(''); setSaveOk(false);
+    try {
+      const { client } = await import('./generated/client');
+      const res = await (client as any).saveRepoScripts({ workspacePath, devServer, setup, cleanup });
+      if (res.ok) {
+        setSavedDevServer(devServer);
+        setSavedSetup(setup);
+        setSavedCleanup(cleanup);
+        setSaveOk(true);
+        setTimeout(() => setSaveOk(false), 2000);
+      } else {
+        setSaveError(res.error ?? 'Save failed');
+      }
+    } catch (e) {
+      setSaveError(String(e));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const displayPath = configPath
+    ? configPath.replace(/^\/Users\/[^/]+/, '~')
+    : (workspacePath ? workspacePath.replace(/^\/Users\/[^/]+/, '~') + '/.kanbots/config.json' : '.kanbots/config.json');
+
+  const content = (
+    <>
+      {/* Backdrop */}
+      <div onClick={onClose} style={{
+        position: 'fixed', inset: 0, zIndex: 9998,
+        background: 'rgba(0,0,0,0.5)',
+        backdropFilter: 'blur(3px)',
+        animation: 'kb-scrim-in 150ms ease',
+      }} />
+
+      {/* Dialog */}
+      <div style={{
+        position: 'fixed',
+        top: '50%', left: '50%',
+        transform: 'translate(-50%, -50%)',
+        zIndex: 9999,
+        width: 'min(640px, calc(100vw - 24px))',
+        maxHeight: '92vh',
+        display: 'flex', flexDirection: 'column',
+        background: T.bgModal,
+        border: `1px solid ${T.hair}`,
+        borderRadius: 12,
+        boxShadow: '0 32px 80px rgba(0,0,0,0.72)',
+        animation: 'kb-modal-in 150ms ease',
+        overflow: 'hidden',
+        fontFamily: T.sans,
+      }}>
+
+        {/* HEADER */}
+        <div style={{
+          display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+          padding: '14px 18px 10px', flexShrink: 0,
+          borderBottom: `1px solid ${T.hairSoft}`,
+        }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <KbLogo size={14} />
+            <span style={{ fontSize: 13, color: T.ink3 }}>kanbots</span>
+            <span style={{ fontSize: 13, color: T.ink4 }}>·</span>
+            <span style={{ fontSize: 13, fontWeight: 600, color: T.ink1 }}>Repo scripts</span>
+          </div>
+          <button onClick={onClose} style={{
+            width: 26, height: 26, borderRadius: 6,
+            background: 'transparent', border: '1px solid transparent',
+            color: T.ink3, cursor: 'pointer', fontSize: 17, lineHeight: 1,
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+          }}
+          onMouseEnter={e => { (e.currentTarget as HTMLButtonElement).style.background = T.bgHov; }}
+          onMouseLeave={e => { (e.currentTarget as HTMLButtonElement).style.background = 'transparent'; }}
+          >×</button>
+        </div>
+
+        {/* DESCRIPTION */}
+        <div style={{ padding: '10px 18px 0', flexShrink: 0 }}>
+          <p style={{ margin: 0, fontSize: 12, color: T.ink4, lineHeight: 1.6 }}>
+            Shell commands that run inside the bound repo. Used by the in-app preview and by
+            one-shot setup / cleanup actions in the command palette. Stored in{' '}
+            <span style={{ fontFamily: T.mono, color: T.ink3 }}>.kanbots/config.json</span>{' '}
+            and executed via the system shell.
+          </p>
+        </div>
+
+        {/* SCRIPT FIELDS */}
+        <div style={{ flex: 1, overflowY: 'auto', padding: '16px 18px 4px', display: 'flex', flexDirection: 'column', gap: 20 }}>
+          {loading ? (
+            <div style={{ padding: '32px 0', display: 'flex', justifyContent: 'center' }}>
+              <span style={{
+                width: 20, height: 20,
+                border: `2px solid ${T.hair}`,
+                borderTopColor: KB_ORANGE,
+                borderRadius: '50%',
+                display: 'inline-block',
+                animation: 'kb-spin 0.7s linear infinite',
+              }} />
+            </div>
+          ) : (
+            <>
+              <RepoScriptField
+                label="Dev server"
+                value={devServer}
+                onChange={setDevServer}
+                placeholder="pnpm dev"
+                helperText="Used by the in-app preview when set, falls back to 'pnpm dev' otherwise."
+              />
+              <RepoScriptField
+                label="Setup"
+                value={setup}
+                onChange={setSetup}
+                placeholder="pnpm i"
+                helperText="One-shot script run from the command palette. Use for 'pnpm i', env priming, etc."
+              />
+              <RepoScriptField
+                label="Cleanup"
+                value={cleanup}
+                onChange={setCleanup}
+                placeholder="rm -rf .turbo dist"
+                helperText="One-shot script run from the command palette after you're done in this repo."
+              />
+            </>
+          )}
+        </div>
+
+        {/* FOOTER */}
+        <div style={{
+          display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+          padding: '10px 18px',
+          borderTop: `1px solid ${T.hairSoft}`,
+          flexShrink: 0,
+          gap: 10,
+          marginTop: 4,
+        }}>
+          <span style={{
+            fontSize: 10.5, fontFamily: T.mono, color: T.ink4,
+            overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+            maxWidth: 300, lineHeight: 1.4,
+          }} title={configPath}>
+            {loading ? '…' : `Saved to ${displayPath}. Dev-server change takes effect on next preview start.`}
+          </span>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+            {saveOk && (
+              <span style={{ fontSize: 11.5, color: T.green, fontWeight: 600 }}>✓ Saved</span>
+            )}
+            {saveError && (
+              <span style={{ fontSize: 11.5, color: T.red }} title={saveError}>Error saving</span>
+            )}
+            <button onClick={onClose} style={{
+              background: 'transparent',
+              border: `1px solid ${T.hair}`,
+              borderRadius: 6,
+              padding: '5px 14px',
+              color: T.ink2, cursor: 'pointer', fontSize: 12,
+              fontFamily: 'inherit',
+            }}
+            onMouseEnter={e => { (e.currentTarget as HTMLButtonElement).style.background = T.bgHov; }}
+            onMouseLeave={e => { (e.currentTarget as HTMLButtonElement).style.background = 'transparent'; }}
+            >Close</button>
+
+            <button
+              onClick={handleSave}
+              disabled={saving || overAny || loading || !isDirty}
+              style={{
+                background: (saving || overAny || loading || !isDirty) ? T.accentSoft : KB_ORANGE,
+                border: 'none',
+                borderRadius: 6,
+                padding: '5px 16px',
+                color: (saving || overAny || loading || !isDirty) ? T.ink3 : '#fff',
+                cursor: (saving || overAny || loading || !isDirty) ? 'not-allowed' : 'pointer',
+                fontSize: 12, fontWeight: 600, fontFamily: 'inherit',
+                display: 'flex', alignItems: 'center', gap: 6,
+              }}
+            >
+              {saving ? (
+                <>
+                  <span style={{
+                    width: 10, height: 10,
+                    border: '2px solid rgba(255,255,255,0.3)',
+                    borderTopColor: '#fff',
+                    borderRadius: '50%', display: 'inline-block',
+                    animation: 'kb-spin 0.7s linear infinite',
+                  }} />
+                  Saving…
+                </>
+              ) : 'Save'}
+            </button>
+          </div>
+        </div>
+
+      </div>
+    </>
+  );
+
+  return ReactDOM.createPortal(content, document.body);
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// HOUSE RULES MODAL
+// ─────────────────────────────────────────────────────────────────────────────
+
+const MAX_RULES_BYTES = 8192;
+
+// Markdown toolbar button data
+const HR_TOOLBAR = [
+  { id: 'bold',     label: 'B',   title: 'Bold',           style: { fontWeight: 700 as const }  },
+  { id: 'italic',   label: 'I',   title: 'Italic',         style: { fontStyle: 'italic' as const } },
+  { id: 'code',     label: '</>', title: 'Inline code',    style: { fontFamily: 'monospace' }   },
+  { id: 'h2',       label: 'H2',  title: 'Heading 2',      style: {}                             },
+  { id: 'h3',       label: 'H3',  title: 'Heading 3',      style: {}                             },
+  { id: 'ul',       label: '≡',   title: 'Bullet list',    style: { fontSize: 16 }              },
+  { id: 'ol',       label: '1.',  title: 'Numbered list',  style: {}                             },
+  { id: 'quote',    label: '"',   title: 'Blockquote',     style: { fontSize: 16 }              },
+  { id: 'link',     label: '🔗',  title: 'Link',           style: {}                             },
+  { id: 'image',    label: '🖼',  title: 'Image',          style: {}                             },
+] as const;
+
+// Map toolbar id → markdown insertion
+const HR_TOOLBAR_INSERT: Record<string, (sel: string) => { prefix: string; suffix: string; placeholder: string }> = {
+  bold:   (sel) => ({ prefix: '**', suffix: '**',  placeholder: sel || 'bold text'   }),
+  italic: (sel) => ({ prefix: '_',  suffix: '_',   placeholder: sel || 'italic text' }),
+  code:   (sel) => ({ prefix: '`',  suffix: '`',   placeholder: sel || 'code'        }),
+  h2:     (sel) => ({ prefix: '## ', suffix: '',   placeholder: sel || 'Heading'     }),
+  h3:     (sel) => ({ prefix: '### ', suffix: '',  placeholder: sel || 'Heading'     }),
+  ul:     (sel) => ({ prefix: '- ', suffix: '',    placeholder: sel || 'item'        }),
+  ol:     (sel) => ({ prefix: '1. ', suffix: '',   placeholder: sel || 'item'        }),
+  quote:  (sel) => ({ prefix: '> ', suffix: '',    placeholder: sel || 'quote'       }),
+  link:   (sel) => ({ prefix: '[', suffix: '](url)', placeholder: sel || 'link text' }),
+  image:  (sel) => ({ prefix: '![', suffix: '](url)', placeholder: sel || 'alt text' }),
+};
+
+function HouseRulesModal({ workspacePath, onClose }: { workspacePath: string; onClose: () => void }) {
+  const [rules, setRules]             = useState('');
+  const [savedRules, setSavedRules]   = useState('');
+  const [configPath, setConfigPath]   = useState('');
+  const [loading, setLoading]         = useState(true);
+  const [saving, setSaving]           = useState(false);
+  const [saveError, setSaveError]     = useState('');
+  const [saveOk, setSaveOk]           = useState(false);
+  const [preview, setPreview]         = useState(false);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  // Byte count (UTF-8)
+  const byteLen = new TextEncoder().encode(rules).length;
+  const overLimit = byteLen > MAX_RULES_BYTES;
+
+  // Load on mount
+  useEffect(() => {
+    setLoading(true);
+    import('./generated/client').then(({ client }) => {
+      return (client as any).getHouseRules({ workspacePath });
+    }).then((res: any) => {
+      setRules(res.rules ?? '');
+      setSavedRules(res.rules ?? '');
+      setConfigPath(res.configPath ?? '');
+      setLoading(false);
+    }).catch(() => {
+      setLoading(false);
+    });
+  }, [workspacePath]);
+
+  // Toolbar click: insert markdown syntax around selection
+  const handleToolbar = (id: string) => {
+    const ta = textareaRef.current;
+    if (!ta) return;
+    const start = ta.selectionStart ?? 0;
+    const end   = ta.selectionEnd ?? 0;
+    const sel   = rules.slice(start, end);
+    const ins = HR_TOOLBAR_INSERT[id]?.(sel);
+    if (!ins) return;
+    const replacement = ins.prefix + (sel || ins.placeholder) + ins.suffix;
+    const newVal = rules.slice(0, start) + replacement + rules.slice(end);
+    setRules(newVal);
+    // Restore focus + cursor after state update
+    requestAnimationFrame(() => {
+      ta.focus();
+      const cursorPos = start + ins.prefix.length + (sel || ins.placeholder).length + ins.suffix.length;
+      ta.setSelectionRange(cursorPos, cursorPos);
+    });
+  };
+
+  const handleSave = async () => {
+    if (overLimit || saving) return;
+    setSaving(true); setSaveError(''); setSaveOk(false);
+    try {
+      const { client } = await import('./generated/client');
+      const res = await (client as any).saveHouseRules({ workspacePath, rules });
+      if (res.ok) {
+        setSavedRules(rules);
+        setSaveOk(true);
+        setTimeout(() => setSaveOk(false), 2000);
+      } else {
+        setSaveError(res.error ?? 'Save failed');
+      }
+    } catch (e) {
+      setSaveError(String(e));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const isDirty = rules !== savedRules;
+
+  // Compact display path
+  const displayPath = configPath
+    ? configPath.replace(/^\/Users\/[^/]+/, '~')
+    : (workspacePath ? workspacePath.replace(/^\/Users\/[^/]+/, '~') + '/.kanbots/config.json' : '.kanbots/config.json');
+
+  const content = (
+    <>
+      {/* Backdrop */}
+      <div onClick={onClose} style={{
+        position: 'fixed', inset: 0, zIndex: 9998,
+        background: 'rgba(0,0,0,0.5)',
+        backdropFilter: 'blur(3px)',
+        animation: 'kb-scrim-in 150ms ease',
+      }} />
+
+      {/* Dialog */}
+      <div style={{
+        position: 'fixed',
+        top: '50%', left: '50%',
+        transform: 'translate(-50%, -50%)',
+        zIndex: 9999,
+        width: 'min(640px, calc(100vw - 24px))',
+        maxHeight: '92vh',
+        display: 'flex', flexDirection: 'column',
+        background: T.bgModal,
+        border: `1px solid ${T.hair}`,
+        borderRadius: 12,
+        boxShadow: '0 32px 80px rgba(0,0,0,0.72)',
+        animation: 'kb-modal-in 150ms ease',
+        overflow: 'hidden',
+        fontFamily: T.sans,
+      }}>
+
+        {/* HEADER */}
+        <div style={{
+          display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+          padding: '14px 18px 10px', flexShrink: 0,
+          borderBottom: `1px solid ${T.hairSoft}`,
+        }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <KbLogo size={14} />
+            <span style={{ fontSize: 13, color: T.ink3 }}>kanbots</span>
+            <span style={{ fontSize: 13, color: T.ink4 }}>·</span>
+            <span style={{ fontSize: 13, fontWeight: 600, color: T.ink1 }}>House rules</span>
+          </div>
+          <button onClick={onClose} style={{
+            width: 26, height: 26, borderRadius: 6,
+            background: 'transparent', border: '1px solid transparent',
+            color: T.ink3, cursor: 'pointer', fontSize: 17, lineHeight: 1,
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+          }}
+          onMouseEnter={e => { (e.currentTarget as HTMLButtonElement).style.background = T.bgHov; }}
+          onMouseLeave={e => { (e.currentTarget as HTMLButtonElement).style.background = 'transparent'; }}
+          >×</button>
+        </div>
+
+        {/* DESCRIPTION */}
+        <div style={{ padding: '10px 18px 0', flexShrink: 0 }}>
+          <p style={{ margin: 0, fontSize: 12, color: T.ink4, lineHeight: 1.6 }}>
+            House rules are included at the start of every agent prompt for this workspace.
+            Use them to set conventions, style guides, or constraints for your AI agents.
+          </p>
+        </div>
+
+        {/* TOOLBAR + EDITOR */}
+        <div style={{ flex: 1, overflowY: 'auto', padding: '12px 18px 0', display: 'flex', flexDirection: 'column', gap: 0 }}>
+
+          {/* Toolbar row */}
+          <div style={{
+            display: 'flex', alignItems: 'center', gap: 1,
+            background: T.bgInput, border: `1px solid ${T.hair}`,
+            borderBottom: 'none',
+            borderRadius: '6px 6px 0 0',
+            padding: '4px 6px',
+            flexWrap: 'wrap',
+          }}>
+            {HR_TOOLBAR.map((btn) => (
+              <button
+                key={btn.id}
+                title={btn.title}
+                disabled={preview}
+                onClick={() => handleToolbar(btn.id)}
+                style={{
+                  background: 'transparent',
+                  border: 'none',
+                  borderRadius: 4,
+                  padding: '3px 7px',
+                  color: preview ? T.ink4 : T.ink2,
+                  cursor: preview ? 'default' : 'pointer',
+                  fontSize: 12,
+                  fontFamily: 'inherit',
+                  lineHeight: 1,
+                  minWidth: 26,
+                  ...btn.style,
+                }}
+                onMouseEnter={e => { if (!preview) (e.currentTarget as HTMLButtonElement).style.background = T.bgHov; }}
+                onMouseLeave={e => { (e.currentTarget as HTMLButtonElement).style.background = 'transparent'; }}
+              >{btn.label}</button>
+            ))}
+            {/* Separator */}
+            <div style={{ width: 1, height: 16, background: T.hair, margin: '0 4px' }} />
+            {/* Preview toggle */}
+            <button
+              onClick={() => setPreview(p => !p)}
+              style={{
+                background: preview ? T.bgHov : 'transparent',
+                border: preview ? `1px solid ${T.hair}` : '1px solid transparent',
+                borderRadius: 4, padding: '3px 8px',
+                color: preview ? KB_ORANGE : T.ink3,
+                cursor: 'pointer', fontSize: 11.5, fontFamily: 'inherit',
+              }}
+              onMouseEnter={e => { if (!preview) (e.currentTarget as HTMLButtonElement).style.background = T.bgHov; }}
+              onMouseLeave={e => { if (!preview) (e.currentTarget as HTMLButtonElement).style.background = 'transparent'; }}
+            >Preview</button>
+          </div>
+
+          {/* Editor / Preview area */}
+          {preview ? (
+            <div style={{
+              background: T.bgInput,
+              border: `1px solid ${T.hair}`,
+              borderRadius: '0 0 6px 6px',
+              padding: '12px 14px',
+              minHeight: 240,
+              color: T.ink1,
+              fontSize: 13,
+              lineHeight: 1.7,
+              fontFamily: T.sans,
+              whiteSpace: 'pre-wrap',
+              overflowY: 'auto',
+            }}>
+              {rules
+                ? rules
+                : <span style={{ color: T.ink4, fontStyle: 'italic' }}>Nothing to preview</span>
+              }
+            </div>
+          ) : (
+            <div style={{ position: 'relative' }}>
+              <textarea
+                ref={textareaRef}
+                value={rules}
+                onChange={e => setRules(e.target.value)}
+                placeholder={`# House rules\n\n- Always write tests for new features\n- Keep functions under 50 lines\n- Use TypeScript strict mode\n- Commit messages: type(scope): description`}
+                spellCheck={false}
+                style={{
+                  width: '100%',
+                  boxSizing: 'border-box',
+                  minHeight: 240,
+                  background: T.bgInput,
+                  border: `1px solid ${overLimit ? 'var(--kb-red)' : T.hair}`,
+                  borderRadius: '0 0 6px 6px',
+                  padding: '12px 14px',
+                  color: T.ink1,
+                  fontSize: 13,
+                  fontFamily: T.mono,
+                  lineHeight: 1.7,
+                  resize: 'vertical',
+                  outline: 'none',
+                }}
+                onFocus={e => { e.currentTarget.style.borderColor = overLimit ? 'var(--kb-red)' : KB_ORANGE; }}
+                onBlur={e => { e.currentTarget.style.borderColor = overLimit ? 'var(--kb-red)' : T.hair; }}
+                disabled={loading}
+              />
+            </div>
+          )}
+
+          {/* Below textarea: "No rules set" hint + byte counter */}
+          <div style={{
+            display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+            padding: '6px 2px 12px',
+          }}>
+            {!rules && !loading ? (
+              <span style={{ fontSize: 11.5, color: T.ink4, fontStyle: 'italic' }}>
+                No rules set — agents will use their default behaviour.
+              </span>
+            ) : (
+              <span />
+            )}
+            <span style={{
+              fontSize: 11, fontFamily: T.mono,
+              color: overLimit ? T.red : T.ink4,
+              fontWeight: overLimit ? 700 : 400,
+            }}>
+              {byteLen.toLocaleString()} / {MAX_RULES_BYTES.toLocaleString()} bytes
+            </span>
+          </div>
+        </div>
+
+        {/* FOOTER */}
+        <div style={{
+          display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+          padding: '10px 18px',
+          borderTop: `1px solid ${T.hairSoft}`,
+          flexShrink: 0,
+          gap: 10,
+        }}>
+          {/* Path hint */}
+          <span style={{
+            fontSize: 10.5, fontFamily: T.mono, color: T.ink4,
+            overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+            maxWidth: 260,
+          }} title={configPath}>
+            {loading ? '…' : displayPath}
+          </span>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+            {/* Save feedback */}
+            {saveOk && (
+              <span style={{ fontSize: 11.5, color: T.green, fontWeight: 600 }}>✓ Saved</span>
+            )}
+            {saveError && (
+              <span style={{ fontSize: 11.5, color: T.red }} title={saveError}>Error saving</span>
+            )}
+
+            {/* Close */}
+            <button onClick={onClose} style={{
+              background: 'transparent',
+              border: `1px solid ${T.hair}`,
+              borderRadius: 6,
+              padding: '5px 14px',
+              color: T.ink2, cursor: 'pointer', fontSize: 12,
+              fontFamily: 'inherit',
+            }}
+            onMouseEnter={e => { (e.currentTarget as HTMLButtonElement).style.background = T.bgHov; }}
+            onMouseLeave={e => { (e.currentTarget as HTMLButtonElement).style.background = 'transparent'; }}
+            >Close</button>
+
+            {/* Save */}
+            <button
+              onClick={handleSave}
+              disabled={saving || overLimit || loading || !isDirty}
+              style={{
+                background: (saving || overLimit || loading || !isDirty) ? T.accentSoft : KB_ORANGE,
+                border: 'none',
+                borderRadius: 6,
+                padding: '5px 16px',
+                color: (saving || overLimit || loading || !isDirty) ? T.ink3 : '#fff',
+                cursor: (saving || overLimit || loading || !isDirty) ? 'not-allowed' : 'pointer',
+                fontSize: 12,
+                fontWeight: 600,
+                fontFamily: 'inherit',
+                display: 'flex', alignItems: 'center', gap: 6,
+              }}
+            >
+              {saving ? (
+                <>
+                  <span style={{
+                    width: 10, height: 10,
+                    border: '2px solid rgba(255,255,255,0.3)',
+                    borderTopColor: '#fff',
+                    borderRadius: '50%',
+                    display: 'inline-block',
+                    animation: 'kb-spin 0.7s linear infinite',
+                  }} />
+                  Saving…
+                </>
+              ) : 'Save'}
+            </button>
+          </div>
+        </div>
+
+      </div>
+    </>
+  );
+
+  return ReactDOM.createPortal(content, document.body);
+}
+
+// (CloudModal removed — cloud auth is no longer supported;
+//  all AI tasks route through MAJK providers API)
 
 // ─────────────────────────────────────────────────────────────────────────────
 // AUTOPILOT MODAL
@@ -2503,8 +3094,8 @@ function PersonaCard({
       style={{
         display: 'flex', flexDirection: 'column', gap: 6,
         padding: '12px 14px',
-        background: selected ? 'rgba(232,97,26,0.08)' : (hov ? '#252321' : '#252321'),
-        border: `1.5px solid ${selected ? KB_ORANGE : (hov ? '#3d3a37' : '#333130')}`,
+        background: selected ? T.accentSoft : (hov ? T.bgHov : T.bgCard),
+        border: `1.5px solid ${selected ? KB_ORANGE : (hov ? T.hair : T.hairSoft)}`,
         borderRadius: 9, cursor: 'pointer', textAlign: 'left',
         fontFamily: 'inherit', transition: 'border-color 120ms, background 120ms',
         outline: 'none',
@@ -2527,6 +3118,12 @@ function AutopilotModal({ onClose }: { onClose: () => void }) {
   const [effort, setEffort]     = useState('medium');
   const [parallel, setParallel] = useState('1');
 
+  // Live MAJK providers for model dropdown
+  const { data: apProvData } = useGetProviders();
+  const apProviders = (apProvData?.providers ?? []) as { id: string; name: string }[];
+  const apDefaultProvider = apProvData?.defaultProvider ?? '';
+  const apDefaultModel    = apProvData?.defaultModel ?? '';
+
   useEffect(() => {
     const h = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
     window.addEventListener('keydown', h);
@@ -2546,8 +3143,8 @@ function AutopilotModal({ onClose }: { onClose: () => void }) {
     : AP_PERSONAS.filter(p => selected.has(p.id)).map(p => p.title).join(', ');
 
   const selStyle: React.CSSProperties = {
-    background: '#252423', border: '1px solid #3a3836',
-    color: '#a89f97', borderRadius: 6, padding: '4px 8px',
+    background: T.bgInput, border: `1px solid ${T.hair}`,
+    color: T.ink2, borderRadius: 6, padding: '4px 8px',
     fontSize: 11.5, fontFamily: 'inherit', cursor: 'pointer', outline: 'none',
   };
 
@@ -2558,7 +3155,7 @@ function AutopilotModal({ onClose }: { onClose: () => void }) {
       {/* Backdrop */}
       <div onClick={onClose} style={{
         position: 'fixed', inset: 0, zIndex: 9998,
-        background: 'rgba(0,0,0,0.62)',
+        background: 'rgba(0,0,0,0.5)',
         backdropFilter: 'blur(3px)',
         animation: 'kb-scrim-in 150ms ease',
       }} />
@@ -2572,8 +3169,8 @@ function AutopilotModal({ onClose }: { onClose: () => void }) {
         width: 'min(700px, calc(100vw - 24px))',
         maxHeight: '92vh',
         display: 'flex', flexDirection: 'column',
-        background: '#1e1c1b',
-        border: '1px solid #2e2c2a',
+        background: T.bgModal,
+        border: `1px solid ${T.hair}`,
         borderRadius: 12,
         boxShadow: '0 32px 80px rgba(0,0,0,0.72)',
         animation: 'kb-modal-in 150ms ease',
@@ -2626,7 +3223,7 @@ function AutopilotModal({ onClose }: { onClose: () => void }) {
                 {t === 'qa' && (
                   <span style={{
                     fontSize: 9, fontWeight: 700, letterSpacing: '0.06em',
-                    background: '#2a2927', color: T.ink4,
+                    background: T.bgBadge, color: T.ink4,
                     border: `1px solid ${T.hairSoft}`,
                     borderRadius: 4, padding: '1px 5px',
                   }}>soon</span>
@@ -2659,8 +3256,21 @@ function AutopilotModal({ onClose }: { onClose: () => void }) {
               {/* Settings row */}
               <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 18, flexWrap: 'wrap' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <span style={{ fontSize: 11, color: T.ink4, fontWeight: 600, letterSpacing: '0.04em' }}>model</span>
-                  <select style={selStyle}><option>(no providers configured)</option><option>claude-3-7-sonnet</option><option>claude-opus-4</option></select>
+                  <span style={{ fontSize: 11, color: T.ink4, fontWeight: 600, letterSpacing: '0.04em' }}>provider</span>
+                  <select style={selStyle}>
+                    {apProviders.length === 0 ? (
+                      <option value="">⚡ MAJK default (none configured)</option>
+                    ) : (
+                      <>
+                        <option value="">
+                          ⚡ MAJK default{apDefaultProvider ? ` (${apDefaultProvider}` : ''}{apDefaultModel ? ` / ${apDefaultModel})` : (apDefaultProvider ? ')' : '')}
+                        </option>
+                        {apProviders.map(p => (
+                          <option key={p.id} value={p.id}>{p.name}</option>
+                        ))}
+                      </>
+                    )}
+                  </select>
                 </div>
                 <span style={{ color: T.hair, fontSize: 13 }}>·</span>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -2700,7 +3310,7 @@ function AutopilotModal({ onClose }: { onClose: () => void }) {
           display: 'flex', alignItems: 'center', justifyContent: 'space-between',
           padding: '12px 18px',
           borderTop: `1px solid ${T.hairSoft}`,
-          flexShrink: 0, background: '#181716', gap: 10,
+          flexShrink: 0, background: T.bgFooter, gap: 10,
         }}>
           <div style={{ fontSize: 11.5, color: T.ink3, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: 1 }}>
             {footerHint}
@@ -2714,8 +3324,8 @@ function AutopilotModal({ onClose }: { onClose: () => void }) {
             }}>Cancel</button>
             <button disabled={!canStart} style={{
               height: 32, padding: '0 16px', borderRadius: 7,
-              background: canStart ? KB_ORANGE : '#5a2e10',
-              color: canStart ? '#fff' : 'rgba(255,255,255,0.3)',
+              background: canStart ? KB_ORANGE : T.accentSoft,
+              color: canStart ? '#fff' : T.ink3,
               border: 'none', fontSize: 12, fontWeight: 600,
               cursor: canStart ? 'pointer' : 'default',
               fontFamily: 'inherit', transition: 'background 120ms',
@@ -2734,15 +3344,14 @@ function AutopilotModal({ onClose }: { onClose: () => void }) {
 // WORKSPACE DROPDOWN
 // ─────────────────────────────────────────────────────────────────────────────
 const WS_MENU_ITEMS = [
-  { id: 'archive',       icon: '📦', label: 'Archive'       },
-  { id: 'stats',         icon: '📊', label: 'Stats & cost'  },
-  { id: 'providers',     icon: '⚡', label: 'Providers'     },
-  { id: 'cloud',         icon: '☁️', label: 'Cloud'         },
+  { id: 'archive',       icon: '📦', label: 'Archive'         },
+  { id: 'stats',         icon: '📊', label: 'Stats & cost'    },
+  { id: 'providers',     icon: '⚡', label: 'MAJK Providers'  },
   { id: 'houserules',    icon: '📜', label: 'House rules',   active: true },
   { id: 'reposcripts',   icon: '>_', label: 'Repo scripts', mono: true   },
-  { id: 'repos',         icon: '📋', label: 'Repos'         },
-  { id: 'cardtemplates', icon: '⊞',  label: 'Card templates'},
-  { id: 'settings',      icon: '⚙️', label: 'Settings'      },
+  { id: 'repos',         icon: '📋', label: 'Repos'           },
+  { id: 'cardtemplates', icon: '⊞',  label: 'Card templates'  },
+  { id: 'settings',      icon: '⚙️', label: 'Settings'        },
 ] as const;
 
 function WorkspaceDropdown({ projectName, totalIssues, onClose }: {
@@ -2778,8 +3387,8 @@ function WorkspaceDropdown({ projectName, totalIssues, onClose }: {
         left: 0,
         zIndex: 9999,
         minWidth: 260,
-        background: '#1e1e1e',
-        border: '1px solid #2a2a2a',
+        background: T.bgModal,
+        border: `1px solid ${T.hair}`,
         borderRadius: 10,
         boxShadow: '0 16px 48px rgba(0,0,0,0.65)',
         overflow: 'hidden',
@@ -2805,7 +3414,7 @@ function WorkspaceDropdown({ projectName, totalIssues, onClose }: {
       </div>
 
       {/* Divider */}
-      <div style={{ height: 1, background: '#2a2a2a' }} />
+      <div style={{ height: 1, background: T.hair }} />
 
       {/* Pinned bottom card */}
       <div style={{
@@ -2813,7 +3422,7 @@ function WorkspaceDropdown({ projectName, totalIssues, onClose }: {
         padding: '10px 14px',
         cursor: 'pointer',
       }}
-      onMouseEnter={e => (e.currentTarget.style.background = '#252525')}
+      onMouseEnter={e => (e.currentTarget.style.background = T.bgHov)}
       onMouseLeave={e => (e.currentTarget.style.background = 'transparent')}
       >
         {/* Avatar */}
@@ -2826,17 +3435,17 @@ function WorkspaceDropdown({ projectName, totalIssues, onClose }: {
 
         {/* Info */}
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontSize: 13, fontWeight: 700, color: '#f0ede8', marginBottom: 2 }}>you</div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 11, color: '#8a8480' }}>
-            <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#3ac47a', flexShrink: 0, display: 'inline-block' }} />
+          <div style={{ fontSize: 13, fontWeight: 700, color: T.ink1, marginBottom: 2 }}>you</div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 11, color: T.ink3 }}>
+            <span style={{ width: 6, height: 6, borderRadius: '50%', background: T.green, flexShrink: 0, display: 'inline-block' }} />
             0 runs · {totalIssues} issues
           </div>
         </div>
 
         {/* ⌘K badge */}
         <span style={{
-          fontFamily: T.mono, fontSize: 9.5, color: '#6e6560',
-          background: '#2a2927', border: '1px solid #333130',
+          fontFamily: T.mono, fontSize: 9.5, color: T.ink4,
+          background: T.bgBadge, border: `1px solid ${T.hairSoft}`,
           borderRadius: 5, padding: '2px 6px', flexShrink: 0,
         }}>⌘K</span>
       </div>
@@ -2860,9 +3469,9 @@ function WsMenuItem({ icon, label, active, mono, onClick }: {
       style={{
         display: 'flex', alignItems: 'center', gap: 10,
         width: '100%', padding: '7px 14px',
-        background: active ? '#2f2b24' : (hov ? '#252525' : 'transparent'),
+        background: active ? T.accentA12 : (hov ? T.bgHov : 'transparent'),
         border: 'none',
-        color: active ? KB_ORANGE : '#c8c4c0',
+        color: active ? KB_ORANGE : T.ink2,
         fontSize: 13, cursor: 'pointer', fontFamily: 'inherit',
         textAlign: 'left',
         transition: 'background 80ms ease',
@@ -2871,7 +3480,7 @@ function WsMenuItem({ icon, label, active, mono, onClick }: {
       <span style={{
         fontSize: mono ? 11 : 14, width: 18, textAlign: 'center', flexShrink: 0,
         fontFamily: mono ? T.mono : 'inherit',
-        color: active ? KB_ORANGE : '#6e6560',
+        color: active ? KB_ORANGE : T.ink4,
       }}>{icon}</span>
       <span style={{ fontFamily: mono ? T.mono : 'inherit', fontSize: mono ? 12 : 13 }}>{label}</span>
       {active && (
@@ -2894,6 +3503,8 @@ function Board({ workspacePath, onBack }: { workspacePath: string; onBack: () =>
   const deleteIssue = useDeleteIssue();
   const createIssue = useCreateIssue();
   const infoQ       = useGetWorkspaceInfo({ workspacePath });
+  const statsQ      = useGetStats({ workspacePath });
+  const providersQ  = useGetProviders();
 
   const [dialog, setDialog]         = useState<{ issue?: Issue; status: ColId } | null>(null);
   const [showAutopilot, setShowAutopilot] = useState(false);
@@ -2901,6 +3512,109 @@ function Board({ workspacePath, onBack }: { workspacePath: string; onBack: () =>
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [searchQ, setSearchQ]       = useState('');
   const [dragActiveId, setDragActiveId] = useState<string | null>(null);
+  const [showTweaks, setShowTweaks] = useState(false);
+
+  // ── Tweaks state ─────────────────────────────────────────────────────────
+  const DEFAULT_TWEAKS: TweaksState = {
+    theme: 'sync', accentHue: 65,
+    sidebarVisible: true, decisionTrayVisible: true,
+    perRun: '', perSession: '', notifyAgentFinish: true,
+  };
+  const [tweaks, setTweaks] = useState<TweaksState>(DEFAULT_TWEAKS);
+  const tweaksQ    = useGetTweaks({ workspacePath });
+  const saveTweaks = useSaveTweaks();
+
+  // ── Agent dispatch state ──────────────────────────────────────────────────
+  // Map from issueId → runId for dispatch-mode runs in this session
+  const [activeRunIds, setActiveRunIds] = useState<Record<string, string>>({});
+  const dispatchAgentHook = useDispatchAgent();
+  // usePollAgentRun is used inside AgentRunPanel directly; we keep the hook here
+  // only to prevent TS complaining about unused import
+  const _unusedPollHook = usePollAgentRun; // eslint-disable-line @typescript-eslint/no-unused-vars
+
+  // ── Toast system ─────────────────────────────────────────────────────────
+  const [toasts, setToasts] = useState<{ id: string; msg: string; type: 'success' | 'error' | 'info' }[]>([]);
+  const showToast = useCallback((msg: string, type: 'success' | 'error' | 'info' = 'info') => {
+    const id = Math.random().toString(36).slice(2);
+    setToasts(t => [...t, { id, msg, type }]);
+    setTimeout(() => setToasts(t => t.filter(x => x.id !== id)), 4000);
+  }, []);
+
+  // Load persisted tweaks on mount
+  useEffect(() => {
+    if (tweaksQ.loading || !tweaksQ.data) return;
+    const d = tweaksQ.data;
+    setTweaks({
+      theme:               (d.theme as TweaksState['theme']) || 'sync',
+      accentHue:           d.accentHue ?? 65,
+      sidebarVisible:      d.sidebarVisible ?? true,
+      decisionTrayVisible: d.decisionTrayVisible ?? true,
+      perRun:              d.perRun  ?? '',
+      perSession:          d.perSession ?? '',
+      notifyAgentFinish:   d.notifyAgentFinish ?? true,
+    });
+  }, [tweaksQ.loading]);
+
+  // Apply accent hue CSS var whenever it changes
+  useEffect(() => {
+    const root = document.getElementById('kb-root');
+    if (root) root.style.setProperty('--kb-accent-hue', String(tweaks.accentHue));
+    document.documentElement.style.setProperty('--kb-accent-hue', String(tweaks.accentHue));
+  }, [tweaks.accentHue]);
+
+  // Apply Paper / Dark theme override
+  useEffect(() => {
+    const root = document.getElementById('kb-root');
+    if (!root) return;
+    if (tweaks.theme === 'paper') {
+      root.classList.remove('kb-dark');
+      root.classList.add('kb-light', 'kb-paper');
+      document.documentElement.classList.remove('kb-dark');
+      document.documentElement.classList.add('kb-light', 'kb-paper');
+    } else if (tweaks.theme === 'dark') {
+      root.classList.remove('kb-light', 'kb-paper');
+      root.classList.add('kb-dark');
+      document.documentElement.classList.remove('kb-light', 'kb-paper');
+      document.documentElement.classList.add('kb-dark');
+    } else {
+      // 'sync' — remove manual override; useKbTheme (above in root) takes over
+      root.classList.remove('kb-paper');
+      document.documentElement.classList.remove('kb-paper');
+    }
+  }, [tweaks.theme]);
+
+  const handleTweaksChange = useCallback((patch: Partial<TweaksState>) => {
+    setTweaks(prev => {
+      const next = { ...prev, ...patch };
+      // Debounce-free save — each change immediately persists
+      saveTweaks.mutate({
+        workspacePath,
+        theme:               next.theme,
+        accentHue:           next.accentHue,
+        sidebarVisible:      next.sidebarVisible,
+        decisionTrayVisible: next.decisionTrayVisible,
+        perRun:              next.perRun,
+        perSession:          next.perSession,
+        notifyAgentFinish:   next.notifyAgentFinish,
+      }).catch(() => { /* non-fatal */ });
+      return next;
+    });
+  }, [workspacePath, saveTweaks]);
+
+  const handleTweaksReset = useCallback(() => {
+    setTweaks(DEFAULT_TWEAKS);
+    saveTweaks.mutate({ workspacePath, ...DEFAULT_TWEAKS }).catch(() => { /* non-fatal */ });
+  }, [workspacePath, saveTweaks]);
+
+  const handleSaveBudgets = useCallback((perRun: string, perSession: string) => {
+    setTweaks(prev => ({ ...prev, perRun, perSession }));
+    saveTweaks.mutate({ workspacePath, perRun, perSession }).catch(() => { /* non-fatal */ });
+  }, [workspacePath, saveTweaks]);
+
+  // Live provider/cost data for top bar
+  const activeProvider  = providersQ.data?.defaultProvider ?? '';
+  const activeModel     = providersQ.data?.defaultModel ?? '';
+  const runsToday       = (statsQ.data as any)?.runsToday ?? 0;
 
   const rawIssues: Issue[]  = (issuesQ.data?.issues ?? []) as Issue[];
   const projectName         = workspacePath.split('/').pop() ?? workspacePath;
@@ -2932,7 +3646,36 @@ function Board({ workspacePath, onBack }: { workspacePath: string; onBack: () =>
     issuesQ.refetch();
   }, [workspacePath]);
 
-  const handleSave = useCallback(async (data: Partial<Issue> & { title: string }) => {
+  const handleAgentApprove = useCallback(async (issueId: string) => {
+    // Move to review when agent finishes and user approves
+    await updateIssue.mutate({ workspacePath, number: parseInt(issueId), status: 'review' });
+    setActiveRunIds(prev => { const next = { ...prev }; delete next[issueId]; return next; });
+    issuesQ.refetch();
+    showToast('Task moved to Review ✓', 'success');
+  }, [workspacePath, showToast]);
+
+  const handleAgentRetry = useCallback(async (issueId: string) => {
+    // Clear old run and re-dispatch
+    const issue = rawIssues.find(i => i.id === issueId);
+    if (!issue) return;
+    try {
+      const result = await dispatchAgentHook.mutate({
+        workspacePath,
+        issueNumber: parseInt(issueId),
+        title: issue.title,
+        body: issue.body || '',
+      });
+      if (result?.runId) {
+        setActiveRunIds(prev => ({ ...prev, [issueId]: result.runId }));
+        showToast('Agent re-dispatched', 'info');
+      }
+    } catch (err) {
+      showToast(`Retry failed: ${String(err)}`, 'error');
+    }
+  }, [workspacePath, rawIssues, dispatchAgentHook, showToast]);
+
+  const handleSave = useCallback(async (data: Partial<Issue> & { title: string; startMode?: 'spec' | 'dispatch' | 'queue' }) => {
+    console.log('[KanBots] handleSave:', { startMode: data.startMode, status: data.status, title: data.title });
     if (dialog?.issue) {
       await updateIssue.mutate({
         workspacePath, number: parseInt(dialog.issue.id),
@@ -2942,14 +3685,34 @@ function Board({ workspacePath, onBack }: { workspacePath: string; onBack: () =>
         type: data.issueType || dialog.issue.issueType || 'feature',
       });
     } else {
-      await createIssue.mutate({
+      const created = await createIssue.mutate({
         workspacePath, title: data.title, body: data.body || '',
         status: data.status || 'todo', priority: data.priority || 'p2',
         type: data.issueType || 'feature',
       });
+      console.log('[KanBots] createIssue result:', created);
+
+      // Auto-dispatch if user chose "Create & dispatch"
+      if (data.startMode === 'dispatch' && created?.issue?.id) {
+        const issueId = created.issue.id;
+        try {
+          const result = await dispatchAgentHook.mutate({
+            workspacePath,
+            issueNumber: parseInt(issueId),
+            title: data.title,
+            body: data.body || '',
+          });
+          if (result?.runId) {
+            setActiveRunIds(prev => ({ ...prev, [issueId]: result.runId }));
+            showToast(`Agent dispatched for: ${data.title}`, 'success');
+          }
+        } catch (err) {
+          showToast(`Failed to dispatch agent: ${String(err)}`, 'error');
+        }
+      }
     }
     issuesQ.refetch();
-  }, [dialog, workspacePath]);
+  }, [dialog, workspacePath, dispatchAgentHook, showToast]);
 
   function onDragStart(event: DragStartEvent) {
     const id = String(event.active.id).replace('card:', '');
@@ -2979,8 +3742,10 @@ function Board({ workspacePath, onBack }: { workspacePath: string; onBack: () =>
         background: T.bg, color: T.ink, fontFamily: T.sans,
         fontSize: 13, lineHeight: 1.45, WebkitFontSmoothing: 'antialiased',
       }}>
-        {/* Sidebar */}
-        <Sidebar workspacePath={workspacePath} onSwitchWorkspace={onBack} totalIssues={totalIssues} />
+        {/* Sidebar — hidden when tweaks.sidebarVisible is false */}
+        {tweaks.sidebarVisible && (
+          <Sidebar workspacePath={workspacePath} onSwitchWorkspace={onBack} totalIssues={totalIssues} />
+        )}
 
         {/* Main area */}
         <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0 }}>
@@ -3041,13 +3806,33 @@ function Board({ workspacePath, onBack }: { workspacePath: string; onBack: () =>
                 style={{ background: 'transparent', border: 'none', outline: 'none', color: T.ink, fontSize: 12, width: '100%', fontFamily: 'inherit' }} />
               {!searchQ && <span style={{ fontSize: 9.5, color: T.ink4, fontFamily: T.mono, background: T.bgBadge, padding: '1px 5px', borderRadius: 3, flexShrink: 0 }}>⌘K</span>}
             </div>
-            {/* $0.00 today */}
+            {/* Active provider + runs today */}
             <div style={{
               height: 28, padding: '0 11px', background: T.bgInput, border: `1px solid ${T.hair}`,
               borderRadius: 7, display: 'flex', alignItems: 'center', gap: 5, fontSize: 12, flexShrink: 0,
             }}>
-              <span style={{ fontFamily: T.mono, color: T.ink, fontWeight: 700 }}>$0.00</span>
-              <span style={{ color: T.ink3 }}>today</span>
+              <span style={{ color: T.accent }}>⚡</span>
+              {activeProvider ? (
+                <>
+                  <span style={{ color: T.ink1, fontWeight: 600, maxWidth: 120, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    {activeProvider}
+                  </span>
+                  {activeModel && (
+                    <span style={{ fontFamily: T.mono, fontSize: 10.5, color: T.ink3, background: T.bgBadge, padding: '1px 5px', borderRadius: 3 }}>
+                      {activeModel.length > 20 ? activeModel.slice(0, 18) + '…' : activeModel}
+                    </span>
+                  )}
+                </>
+              ) : (
+                <span style={{ color: T.ink3 }}>No provider</span>
+              )}
+              {runsToday > 0 && (
+                <>
+                  <span style={{ color: T.hair }}>·</span>
+                  <span style={{ fontFamily: T.mono, color: T.ink2, fontWeight: 600 }}>{runsToday}</span>
+                  <span style={{ color: T.ink3 }}>runs today</span>
+                </>
+              )}
             </div>
             {/* Autopilot */}
             <button onClick={() => setShowAutopilot(true)} style={{
@@ -3074,6 +3859,28 @@ function Board({ workspacePath, onBack }: { workspacePath: string; onBack: () =>
             }}>
               + New task
               <span style={{ fontSize: 9, fontFamily: T.mono, background: 'rgba(0,0,0,0.22)', color: T.accentInk, padding: '1px 4px', borderRadius: 3 }}>N</span>
+            </button>
+
+            {/* Tweaks */}
+            <button
+              onClick={() => setShowTweaks(o => !o)}
+              title="Tweaks (⌃T)"
+              style={{
+                height: 28, padding: '0 10px',
+                display: 'inline-flex', alignItems: 'center', gap: 5,
+                background: showTweaks ? T.accentSoft : T.bgInput,
+                border: `1px solid ${showTweaks ? T.accentLine : T.hair}`,
+                borderRadius: 7, fontSize: 12, color: showTweaks ? T.accent : T.ink2,
+                cursor: 'pointer', fontFamily: 'inherit', flexShrink: 0,
+                transition: 'border-color 120ms, color 120ms, background 120ms',
+              }}
+              onMouseEnter={e => { if (!showTweaks) { (e.currentTarget as HTMLButtonElement).style.borderColor = KB_ORANGE; (e.currentTarget as HTMLButtonElement).style.color = T.ink1; } }}
+              onMouseLeave={e => { if (!showTweaks) { (e.currentTarget as HTMLButtonElement).style.borderColor = T.hair; (e.currentTarget as HTMLButtonElement).style.color = T.ink2; } }}
+            >
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <circle cx="12" cy="12" r="3"/><path d="M19.07 4.93l-1.41 1.41M4.93 4.93l1.41 1.41M4.93 19.07l1.41-1.41M19.07 19.07l-1.41-1.41M12 2v2M12 20v2M2 12h2M20 12h2"/>
+              </svg>
+              Tweaks
             </button>
           </div>
 
@@ -3153,6 +3960,7 @@ function Board({ workspacePath, onBack }: { workspacePath: string; onBack: () =>
                     onEdit={issue => setDialog({ issue, status: STATUS_TO_COL[issue.status] ?? col.id })}
                     onAdd={() => setDialog({ status: col.id })}
                     dragActiveId={dragActiveId}
+                    activeRunIds={activeRunIds}
                   />
                 ))
               )}
@@ -3166,10 +3974,24 @@ function Board({ workspacePath, onBack }: { workspacePath: string; onBack: () =>
                 onClose={() => setSelectedId(null)}
                 onEdit={issue => { setSelectedId(null); setDialog({ issue, status: STATUS_TO_COL[issue.status] ?? 'todo' }); }}
                 onDispatch={handleDispatch}
+                activeRunId={activeRunIds[selectedIssue.id]}
+                onAgentApprove={handleAgentApprove}
+                onAgentRetry={handleAgentRetry}
               />
             )}
           </div>
         </div>
+
+        {/* Tweaks panel — slides in from right, sibling of main area */}
+        {showTweaks && (
+          <TweaksPanel
+            tweaks={tweaks}
+            onClose={() => setShowTweaks(false)}
+            onReset={handleTweaksReset}
+            onChange={handleTweaksChange}
+            onSaveBudgets={handleSaveBudgets}
+          />
+        )}
       </div>
 
       {/* DnD ghost overlay */}
@@ -3192,23 +4014,128 @@ function Board({ workspacePath, onBack }: { workspacePath: string; onBack: () =>
       {showAutopilot && (
         <AutopilotModal onClose={() => setShowAutopilot(false)} />
       )}
+
+      {/* Toast notifications — bottom-right, auto-dismiss 4s */}
+      {toasts.length > 0 && ReactDOM.createPortal(
+        <div style={{
+          position: 'fixed', bottom: 24, right: 24,
+          display: 'flex', flexDirection: 'column', gap: 8,
+          zIndex: 10000, pointerEvents: 'none',
+        }}>
+          {toasts.map(t => (
+            <div key={t.id} style={{
+              padding: '10px 16px', borderRadius: 8,
+              fontSize: 13, fontWeight: 500,
+              background: t.type === 'success' ? '#1e3a22' : t.type === 'error' ? '#3a1e1e' : '#1e2a3a',
+              border: `1px solid ${t.type === 'success' ? '#4caf50' : t.type === 'error' ? '#f44336' : '#3a7bd5'}`,
+              color: t.type === 'success' ? '#81c784' : t.type === 'error' ? '#ef9a9a' : '#90caf9',
+              boxShadow: '0 4px 12px rgba(0,0,0,0.4)',
+              animation: 'kb-slide-in 200ms ease',
+              maxWidth: 320,
+            }}>
+              {t.type === 'success' ? '✓ ' : t.type === 'error' ? '✖ ' : 'ℹ '}{t.msg}
+            </div>
+          ))}
+        </div>,
+        document.body
+      )}
     </DndContext>
   );
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
+// THEME HOOK — syncs with Majk's active theme via @majkapp/plugin-theme
+// Majk injects ?majk_theme=<id> into the iframe URL.
+// PluginThemeProvider reads it; useKbTheme toggles kb-dark / kb-light.
+// ─────────────────────────────────────────────────────────────────────────────
+function useKbTheme() {
+  const { isDark, isReady } = usePluginTheme();
+
+  useLayoutEffect(() => {
+    if (!isReady) return;
+    const cls      = isDark ? 'kb-dark' : 'kb-light';
+    const opposite = isDark ? 'kb-light' : 'kb-dark';
+
+    // #kb-root — scoped component styles
+    const root = document.getElementById('kb-root');
+    if (root) { root.classList.remove(opposite); root.classList.add(cls); }
+
+    // <html> — portalled modals (rendered into document.body) inherit vars
+    document.documentElement.classList.remove(opposite);
+    document.documentElement.classList.add(cls);
+  }, [isDark, isReady]);
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 // ROOT
 // ─────────────────────────────────────────────────────────────────────────────
-export default function App() {
-  const [workspace, setWorkspace] = useState<string | null>(() => loadRecents()[0] ?? null);
-  const setWsMutation = useSetWorkspace();
+function AppInner() {
+  // Sync with Majk's active theme (dark / light)
+  useKbTheme();
+  // Start with the localStorage value as an optimistic initial state,
+  // but immediately verify/override with the backend-persisted value.
+  const [workspace, setWorkspace] = useState<string | null>(null);
+  const [recents, setRecents] = useState<string[]>([]);
+  const [hydrated, setHydrated] = useState(false);
+
+  const setWsMutation      = useSetWorkspace();
+  const saveWsMutation     = useSaveWorkspace();
+  const savedWorkspaceQ    = useGetSavedWorkspace({});
+
+  // On mount: load the backend-persisted workspace (survives iframe reloads)
+  useEffect(() => {
+    if (savedWorkspaceQ.loading) return;
+    const data = savedWorkspaceQ.data;
+    const last = data?.lastWorkspace ?? '';
+    const savedRecents = (data?.recents ?? []) as string[];
+    setRecents(savedRecents);
+    if (last) {
+      setWorkspace(last);
+      // Silently call setWorkspace on the backend to re-activate the path
+      setWsMutation.mutate({ path: last }).catch(() => { /* non-fatal */ });
+    }
+    setHydrated(true);
+  }, [savedWorkspaceQ.loading]);
 
   const handleSelect = useCallback(async (p: string) => {
-    saveRecent(p);
+    const newRecents = [p, ...recents.filter(r => r !== p)].slice(0, 8);
+    setRecents(newRecents);
+    // Persist to backend file (survives restarts, not tied to localStorage/origin)
+    try { await saveWsMutation.mutate({ path: p, recents: newRecents }); } catch { /* non-fatal */ }
+    // Also tell the backend the active workspace
     try { await setWsMutation.mutate({ path: p }); } catch { /* non-fatal */ }
     setWorkspace(p);
-  }, [setWsMutation]);
+  }, [recents, saveWsMutation, setWsMutation]);
 
-  if (!workspace) return <WorkspacePicker onSelect={handleSelect} />;
-  return <Board workspacePath={workspace} onBack={() => setWorkspace(null)} />;
+  // Show a minimal loading state while we read the backend state
+  if (!hydrated) {
+    return (
+      <div id="kb-root" className="kb-dark" style={{
+        width: '100%', height: '100vh',
+        background: KB_BG,
+        display: 'flex', alignItems: 'center', justifyContent: 'center',
+        fontFamily: T.sans,
+      }}>
+        <span style={{
+          width: 20, height: 20,
+          border: `2px solid ${T.accentSoft}`,
+          borderTopColor: KB_ORANGE,
+          borderRadius: '50%',
+          display: 'inline-block',
+          animation: 'kb-spin 0.7s linear infinite',
+        }} />
+      </div>
+    );
+  }
+
+  if (!workspace) return <div id="kb-root" className="kb-dark"><WorkspacePicker onSelect={handleSelect} recents={recents} /></div>;
+  return <div id="kb-root" className="kb-dark"><Board workspacePath={workspace} onBack={() => setWorkspace(null)} /></div>;
+}
+
+export default function App() {
+  return (
+    <PluginThemeProvider>
+      <AppInner />
+    </PluginThemeProvider>
+  );
 }
