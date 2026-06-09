@@ -714,7 +714,7 @@ function TaskModal({ initial, defaultStatus, onSave, onClose, workspacePath }: {
   const [pri, setPri]           = useState(initial?.priority ?? 'p2');
   const [type, setType]         = useState(initial?.issueType ?? 'feature');
   const [template, setTemplate] = useState<string>(initial?.issueType ?? 'feature');
-  const [startMode, setStartMode] = useState<'spec' | 'dispatch' | 'queue'>('spec');
+  const [startMode, setStartMode] = useState<'spec' | 'dispatch' | 'queue'>('dispatch');
   const [saving, setSaving]     = useState(false);
   const [previewMode, setPreviewMode] = useState(false);
 
@@ -1256,7 +1256,7 @@ function TaskModal({ initial, defaultStatus, onSave, onClose, workspacePath }: {
 // ─────────────────────────────────────────────────────────────────────────────
 // DETAIL PANEL (right side)
 // ─────────────────────────────────────────────────────────────────────────────
-function DetailPanel({ issue, workspacePath, onClose, onEdit, onDispatch, activeRunId, onAgentApprove, onAgentRetry }: {
+function DetailPanel({ issue, workspacePath, onClose, onEdit, onDispatch, activeRunId, onAgentApprove, onAgentRetry, onAgentDone }: {
   issue: Issue;
   workspacePath: string;
   onClose: () => void;
@@ -1265,6 +1265,7 @@ function DetailPanel({ issue, workspacePath, onClose, onEdit, onDispatch, active
   activeRunId?: string;
   onAgentApprove?: (issueId: string) => void;
   onAgentRetry?: (issueId: string) => void;
+  onAgentDone?: (issueId: string, success: boolean) => void;
 }) {
   const tag = tagLabel(issue.issueType);
   const tc = tag ? (TAG_COLOR[tag] ?? null) : null;
@@ -1377,6 +1378,7 @@ function DetailPanel({ issue, workspacePath, onClose, onEdit, onDispatch, active
             issueTitle={issue.title}
             onApprove={onAgentApprove ? () => onAgentApprove(issue.id) : undefined}
             onRetry={onAgentRetry ? () => onAgentRetry(issue.id) : undefined}
+            onDone={onAgentDone ? (success) => onAgentDone(issue.id, success) : undefined}
           />
         ) : (
           <div style={{
@@ -3498,7 +3500,10 @@ function WsMenuItem({ icon, label, active, mono, onClick }: {
 // BOARD
 // ─────────────────────────────────────────────────────────────────────────────
 function Board({ workspacePath, onBack }: { workspacePath: string; onBack: () => void }) {
-  const issuesQ     = useGetIssues({ workspacePath }, { refetchInterval: 5000 });
+  const [activeRunIds, setActiveRunIds] = useState<Record<string, string>>({});
+  // Use faster polling when there are active runs (to pick up REVIEW auto-move quickly)
+  const hasActiveRuns = Object.keys(activeRunIds).length > 0;
+  const issuesQ     = useGetIssues({ workspacePath }, { refetchInterval: hasActiveRuns ? 2000 : 5000 });
   const updateIssue = useUpdateIssue();
   const deleteIssue = useDeleteIssue();
   const createIssue = useCreateIssue();
@@ -3525,8 +3530,7 @@ function Board({ workspacePath, onBack }: { workspacePath: string; onBack: () =>
   const saveTweaks = useSaveTweaks();
 
   // ── Agent dispatch state ──────────────────────────────────────────────────
-  // Map from issueId → runId for dispatch-mode runs in this session
-  const [activeRunIds, setActiveRunIds] = useState<Record<string, string>>({});
+  // activeRunIds is declared above next to issuesQ so refetchInterval reacts to it
   const dispatchAgentHook = useDispatchAgent();
   // usePollAgentRun is used inside AgentRunPanel directly; we keep the hook here
   // only to prevent TS complaining about unused import
@@ -3545,7 +3549,9 @@ function Board({ workspacePath, onBack }: { workspacePath: string; onBack: () =>
     if (tweaksQ.loading || !tweaksQ.data) return;
     const d = tweaksQ.data;
     setTweaks({
-      theme:               (d.theme as TweaksState['theme']) || 'sync',
+      theme:               (['dark','light','paper','sync'].includes(d.theme as string)
+                             ? d.theme as TweaksState['theme']
+                             : 'sync'),
       accentHue:           d.accentHue ?? 65,
       sidebarVisible:      d.sidebarVisible ?? true,
       decisionTrayVisible: d.decisionTrayVisible ?? true,
@@ -3562,24 +3568,16 @@ function Board({ workspacePath, onBack }: { workspacePath: string; onBack: () =>
     document.documentElement.style.setProperty('--kb-accent-hue', String(tweaks.accentHue));
   }, [tweaks.accentHue]);
 
-  // Apply Paper / Dark theme override
+  // Apply theme override from Tweaks panel (Rule 3 + Rule 4 reset)
   useEffect(() => {
-    const root = document.getElementById('kb-root');
-    if (!root) return;
-    if (tweaks.theme === 'paper') {
-      root.classList.remove('kb-dark');
-      root.classList.add('kb-light', 'kb-paper');
-      document.documentElement.classList.remove('kb-dark');
-      document.documentElement.classList.add('kb-light', 'kb-paper');
-    } else if (tweaks.theme === 'dark') {
-      root.classList.remove('kb-light', 'kb-paper');
-      root.classList.add('kb-dark');
-      document.documentElement.classList.remove('kb-light', 'kb-paper');
-      document.documentElement.classList.add('kb-dark');
+    if (tweaks.theme === 'sync') {
+      // Rule 4 reset: user returned to auto-sync → clear override, re-apply Majk theme
+      try { sessionStorage.removeItem(KB_OVERRIDE_KEY); } catch { /* ignore */ }
+      applyKbTheme(readMajkTheme());
     } else {
-      // 'sync' — remove manual override; useKbTheme (above in root) takes over
-      root.classList.remove('kb-paper');
-      document.documentElement.classList.remove('kb-paper');
+      // Rule 3: user chose a manual theme → write override for this session only
+      try { sessionStorage.setItem(KB_OVERRIDE_KEY, tweaks.theme); } catch { /* ignore */ }
+      applyKbTheme(tweaks.theme);
     }
   }, [tweaks.theme]);
 
@@ -3705,6 +3703,10 @@ function Board({ workspacePath, onBack }: { workspacePath: string; onBack: () =>
           if (result?.runId) {
             setActiveRunIds(prev => ({ ...prev, [issueId]: result.runId }));
             showToast(`Agent dispatched for: ${data.title}`, 'success');
+            // Fast refetch: backend already set status=inProgress in DB before returning
+            issuesQ.refetch();
+            // Second refetch after a short delay to catch any race conditions
+            setTimeout(() => issuesQ.refetch(), 1200);
           }
         } catch (err) {
           showToast(`Failed to dispatch agent: ${String(err)}`, 'error');
@@ -3712,7 +3714,7 @@ function Board({ workspacePath, onBack }: { workspacePath: string; onBack: () =>
       }
     }
     issuesQ.refetch();
-  }, [dialog, workspacePath, dispatchAgentHook, showToast]);
+  }, [dialog, workspacePath, dispatchAgentHook, issuesQ, showToast]);
 
   function onDragStart(event: DragStartEvent) {
     const id = String(event.active.id).replace('card:', '');
@@ -3977,6 +3979,7 @@ function Board({ workspacePath, onBack }: { workspacePath: string; onBack: () =>
                 activeRunId={activeRunIds[selectedIssue.id]}
                 onAgentApprove={handleAgentApprove}
                 onAgentRetry={handleAgentRetry}
+                onAgentDone={(_issueId, _success) => { issuesQ.refetch(); }}
               />
             )}
           </div>
@@ -4044,31 +4047,115 @@ function Board({ workspacePath, onBack }: { workspacePath: string; onBack: () =>
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// THEME HOOK — syncs with Majk's active theme via @majkapp/plugin-theme
-// Majk injects ?majk_theme=<id> into the iframe URL.
-// PluginThemeProvider reads it; useKbTheme toggles kb-dark / kb-light.
+// THEME SYSTEM
+//
+// Rule 1 — Always sync with Majk on load:
+//   Read ?majk_theme= URL param (injected by Majk) → apply. Clear any old
+//   session override first so every fresh load starts from Majk's state.
+//
+// Rule 2 — Live sync while open:
+//   Watch prefers-color-scheme (Majk mirrors the OS/user choice in real-time).
+//   Also listen for postMessage from the Majk parent frame if it sends one.
+//   Only apply if there is NO session override active.
+//
+// Rule 3 — User manual override (current session only):
+//   When the user picks Dark / Light / Paper in the Tweaks panel we write
+//   sessionStorage 'kb-override' = 'dark' | 'light' | 'paper'.
+//   Live-sync events check for this key and skip updating.
+//
+// Rule 4 — On next load, always reset:
+//   The very first thing the module does (below) is clear 'kb-override' so the
+//   next page-load always starts fresh from Majk's theme.
 // ─────────────────────────────────────────────────────────────────────────────
+
+const KB_OVERRIDE_KEY = 'kb-override';
+
+// ── Rule 4: clear any override from the previous session immediately ──────────
+try { sessionStorage.removeItem(KB_OVERRIDE_KEY); } catch { /* ssr guard */ }
+
+// ── Helpers ───────────────────────────────────────────────────────────────────
+
+/** Read Majk's current theme from the URL param it injects into the iframe. */
+function readMajkTheme(): 'dark' | 'light' {
+  try {
+    const id = new URLSearchParams(window.location.search).get('majk_theme') ?? '';
+    if (id.startsWith('dark')) return 'dark';
+    if (id === 'light')        return 'light';
+  } catch { /* ignore */ }
+  // Fallback: match the OS colour scheme (Majk inherits this by default)
+  try {
+    return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  } catch { /* ignore */ }
+  return 'dark'; // safe default — matches Majk's own default
+}
+
+/** Apply a theme value to #kb-root and <html> so portals also get vars. */
+function applyKbTheme(theme: 'dark' | 'light' | 'paper') {
+  const isDark  = theme === 'dark';
+  const isPaper = theme === 'paper';
+  const add     = isDark ? 'kb-dark' : 'kb-light';
+  const remove  = isDark ? ['kb-light', 'kb-paper'] : isPaper ? ['kb-dark'] : ['kb-dark', 'kb-paper'];
+
+  for (const el of [document.getElementById('kb-root'), document.documentElement]) {
+    if (!el) continue;
+    el.classList.remove(...remove);
+    el.classList.add(add);
+    if (isPaper) el.classList.add('kb-paper');
+    else         el.classList.remove('kb-paper');
+  }
+}
+
+// ── Rule 1: apply Majk theme synchronously at module-eval (zero flash) ────────
+const _majkThemeOnLoad = readMajkTheme();
+applyKbTheme(_majkThemeOnLoad);
+const INITIAL_KB_CLASS = _majkThemeOnLoad === 'dark' ? 'kb-dark' : 'kb-light';
+
+// ── React hook: Rules 1 + 2 (live sync) ──────────────────────────────────────
 function useKbTheme() {
-  const { isDark, isReady } = usePluginTheme();
-
+  // Rule 1 — confirm on mount (PluginThemeProvider may have a more accurate read)
+  const { isDark: pluginIsDark, isReady } = usePluginTheme();
   useLayoutEffect(() => {
-    if (!isReady) return;
-    const cls      = isDark ? 'kb-dark' : 'kb-light';
-    const opposite = isDark ? 'kb-light' : 'kb-dark';
+    // Only apply if no manual override is active in this session
+    if (sessionStorage.getItem(KB_OVERRIDE_KEY)) return;
+    if (isReady) applyKbTheme(pluginIsDark ? 'dark' : 'light');
+  }, [pluginIsDark, isReady]);
 
-    // #kb-root — scoped component styles
-    const root = document.getElementById('kb-root');
-    if (root) { root.classList.remove(opposite); root.classList.add(cls); }
+  // Rule 2 — live sync via OS prefers-color-scheme changes
+  useEffect(() => {
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    function onChange(e: MediaQueryListEvent) {
+      if (sessionStorage.getItem(KB_OVERRIDE_KEY)) return; // Rule 3 guard
+      applyKbTheme(e.matches ? 'dark' : 'light');
+    }
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
 
-    // <html> — portalled modals (rendered into document.body) inherit vars
-    document.documentElement.classList.remove(opposite);
-    document.documentElement.classList.add(cls);
-  }, [isDark, isReady]);
+  // Rule 2 — live sync via postMessage from Majk parent frame (future-proof)
+  useEffect(() => {
+    function onMessage(e: MessageEvent) {
+      if (sessionStorage.getItem(KB_OVERRIDE_KEY)) return; // Rule 3 guard
+      try {
+        const d = e.data as Record<string, unknown>;
+        if (d?.type === 'majk:theme-change') {
+          const id   = d.themeId as string | undefined;
+          const dark = d.isDark  as boolean | undefined;
+          if (typeof dark === 'boolean')   { applyKbTheme(dark ? 'dark' : 'light'); return; }
+          if (typeof id   === 'string')    { applyKbTheme(id.startsWith('dark') ? 'dark' : 'light'); return; }
+        }
+        if (d?.theme === 'dark')  { applyKbTheme('dark');  return; }
+        if (d?.theme === 'light') { applyKbTheme('light'); return; }
+      } catch { /* ignore */ }
+    }
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, []);
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
 // ROOT
 // ─────────────────────────────────────────────────────────────────────────────
+
 function AppInner() {
   // Sync with Majk's active theme (dark / light)
   useKbTheme();
@@ -4110,7 +4197,7 @@ function AppInner() {
   // Show a minimal loading state while we read the backend state
   if (!hydrated) {
     return (
-      <div id="kb-root" className="kb-dark" style={{
+      <div id="kb-root" className={INITIAL_KB_CLASS} style={{
         width: '100%', height: '100vh',
         background: KB_BG,
         display: 'flex', alignItems: 'center', justifyContent: 'center',
@@ -4128,8 +4215,8 @@ function AppInner() {
     );
   }
 
-  if (!workspace) return <div id="kb-root" className="kb-dark"><WorkspacePicker onSelect={handleSelect} recents={recents} /></div>;
-  return <div id="kb-root" className="kb-dark"><Board workspacePath={workspace} onBack={() => setWorkspace(null)} /></div>;
+  if (!workspace) return <div id="kb-root" className={INITIAL_KB_CLASS}><WorkspacePicker onSelect={handleSelect} recents={recents} /></div>;
+  return <div id="kb-root" className={INITIAL_KB_CLASS}><Board workspacePath={workspace} onBack={() => setWorkspace(null)} /></div>;
 }
 
 export default function App() {

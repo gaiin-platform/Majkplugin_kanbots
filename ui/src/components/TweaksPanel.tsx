@@ -5,7 +5,7 @@
  * Width: 280px, full-height, dark background.
  *
  * Sections:
- *   1. THEME         — Dark / Paper pills
+ *   1. THEME         — Dark / Light / Sync pills
  *   2. ACCENT HUE    — Rainbow slider + numeric input
  *   3. LAYOUT        — Sidebar toggle + Decision tray toggle
  *   4. COST BUDGETS  — Per run + Per session inputs + Save button
@@ -18,7 +18,7 @@ import { useState, useCallback } from 'react';
 // ─── Types ────────────────────────────────────────────────────────────────────
 
 export interface TweaksState {
-  theme: 'dark' | 'paper' | 'sync';
+  theme: 'dark' | 'light' | 'paper' | 'sync';
   accentHue: number;
   sidebarVisible: boolean;
   decisionTrayVisible: boolean;
@@ -233,13 +233,17 @@ export function TweaksPanel({ tweaks, onClose, onReset, onChange, onSaveBudgets 
         {/* 1. THEME ──────────────────────────────────────────────────────── */}
         <SectionLabel text="Theme" />
         <div style={{ display: 'flex', gap: 6 }}>
-          {(['dark', 'paper'] as const).map(t => {
-            const isSelected = tweaks.theme === t || (tweaks.theme === 'sync' && t === 'dark');
-            const label = t === 'dark' ? 'Dark' : 'Paper';
+          {([
+            { value: 'dark',  label: 'Dark'  },
+            { value: 'light', label: 'Light' },
+            { value: 'sync',  label: '⟳ Auto' },
+          ] as const).map(({ value, label }) => {
+            const isSelected = tweaks.theme === value;
             return (
               <button
-                key={t}
-                onClick={() => onChange({ theme: t })}
+                key={value}
+                onClick={() => onChange({ theme: value })}
+                title={value === 'sync' ? 'Follow Majk theme automatically' : undefined}
                 style={{
                   flex: 1,
                   height: 30,
@@ -247,7 +251,7 @@ export function TweaksPanel({ tweaks, onClose, onReset, onChange, onSaveBudgets 
                   background: isSelected ? P.bgPillSel : P.bgPill,
                   border: `1px solid ${isSelected ? 'transparent' : P.borderBtn}`,
                   color: isSelected ? '#1a1a1a' : P.ink3,
-                  fontSize: 12.5,
+                  fontSize: 12,
                   fontWeight: isSelected ? 600 : 400,
                   cursor: 'pointer',
                   fontFamily: 'inherit',

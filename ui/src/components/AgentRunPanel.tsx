@@ -77,9 +77,11 @@ export interface AgentRunPanelProps {
   onApprove?: () => void;
   onRetry?: () => void;
   onClose?: () => void;
+  /** Called when agent finishes (done or error) — use to trigger a board refetch */
+  onDone?: (success: boolean) => void;
 }
 
-export function AgentRunPanel({ runId, issueTitle, onApprove, onRetry, onClose }: AgentRunPanelProps) {
+export function AgentRunPanel({ runId, issueTitle, onApprove, onRetry, onClose, onDone }: AgentRunPanelProps) {
   const [lines,     setLines]     = useState<AgentLine[]>([]);
   const [cursor,    setCursor]    = useState(0);
   const [done,      setDone]      = useState(false);
@@ -119,6 +121,8 @@ export function AgentRunPanel({ runId, issueTitle, onApprove, onRetry, onClose }
         setHasError(result.error);
         setErrorMsg(result.errorMsg);
         if (pollingRef.current) clearInterval(pollingRef.current);
+        // Notify parent so it can refetch board data
+        onDone?.(result.done && !result.error);
       }
     } catch (err) {
       // ignore transient fetch errors during polling

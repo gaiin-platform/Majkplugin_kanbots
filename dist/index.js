@@ -528,6 +528,35 @@ function extractLabel(labels, prefix) {
     const match = labels.find(l => l.startsWith(prefix + ':'));
     return match ? match.slice(prefix.length + 1) : null;
 }
+/**
+ * Update the status label on an issue in the DB.
+ * Replaces the "status:*" entry in the labels JSON array.
+ */
+function updateIssueStatusInDb(workspacePath, issueNumber, newStatus) {
+    const dbPath = path.join(workspacePath, '.kanbots', 'db.sqlite');
+    if (!fs.existsSync(dbPath))
+        return;
+    try {
+        const db = new better_sqlite3_1.default(dbPath, { fileMustExist: true });
+        const row = db.prepare('SELECT labels FROM local_issues WHERE number = ?').get(issueNumber);
+        if (!row) {
+            db.close();
+            return;
+        }
+        let labels = [];
+        try {
+            labels = JSON.parse(row.labels);
+        }
+        catch { /* ignore */ }
+        labels = labels.filter(l => !l.startsWith('status:'));
+        labels.push(`status:${newStatus}`);
+        const now = new Date().toISOString();
+        db.prepare('UPDATE local_issues SET labels = ?, updated_at = ? WHERE number = ?')
+            .run(JSON.stringify(labels), now, issueNumber);
+        db.close();
+    }
+    catch { /* ignore DB errors */ }
+}
 function readIssuesFromDb(workspacePath) {
     const dbPath = path.join(workspacePath, '.kanbots', 'db.sqlite');
     if (!fs.existsSync(dbPath))
@@ -1935,48 +1964,61 @@ const plugin = (0, plugin_kit_1.definePlugin)('kanbots-board', 'KanBots Board', 
                 run.lines.shift();
             run.elapsedMs = Date.now() - run.startedAt;
         };
+        // Immediately move issue to inProgress in the DB
+        updateIssueStatusInDb(workspacePath, issueNumber, 'inProgress');
         // Fire-and-forget: run the agent in the background
         (async () => {
             try {
                 const llm = ctx.majk.ai.getDefaultLLM();
+                ctx.logger.info(`dispatchAgent: using provider=${llm.provider} model=${llm.model}`);
                 const systemPrompt = [
                     'You are an AI software engineer working on a task.',
                     `Workspace: ${workspacePath}`,
                     'Complete the task described in the user message.',
-                    'Be concise. Describe what you are doing as you go.',
+                    'Be concise and thorough. Describe what you are doing as you go.',
                 ].join('\n');
                 const messages = [
                     { role: 'user', content: `Task #${issueNumber}: ${title}\n\n${body}` }
                 ];
-                pushLine('status', `Starting agent for task #${issueNumber}: ${title}`);
+                pushLine('status', `▶ Starting — provider: ${llm.provider}, model: ${llm.model}`);
                 const stream = llm.promptStream({ messages, system: systemPrompt, maxTokens: 8192 });
                 for await (const chunk of stream) {
                     if (run.status !== 'running')
                         break; // cancelled externally
                     if (chunk.type === 'content_delta' && chunk.content) {
-                        pushLine('text', chunk.content);
+                        // Accumulate text deltas into a single flowing line
+                        const last = run.lines[run.lines.length - 1];
+                        if (last && last.type === 'text') {
+                            last.content += chunk.content;
+                        }
+                        else {
+                            pushLine('text', chunk.content);
+                        }
                     }
                     else if (chunk.type === 'message_end' && chunk.message) {
-                        // extract cost from usage if available
+                        // extract cost from usage — API returns camelCase inputTokens/outputTokens
                         const usage = chunk.message.usage;
                         if (usage) {
-                            const inTok = usage.input_tokens || 0;
-                            const outTok = usage.output_tokens || 0;
-                            // Approximate cost: Claude Sonnet pricing ~$3/M in, ~$15/M out
+                            const inTok = usage.inputTokens || usage.input_tokens || 0;
+                            const outTok = usage.outputTokens || usage.output_tokens || 0;
+                            // Approximate cost: Claude Sonnet ~$3/M in, ~$15/M out
                             run.costUsd += (inTok * 3 + outTok * 15) / 1000000;
                         }
                     }
                 }
                 run.status = 'done';
                 run.elapsedMs = Date.now() - run.startedAt;
-                pushLine('status', `Agent finished. Elapsed: ${(run.elapsedMs / 1000).toFixed(1)}s | Cost: $${run.costUsd.toFixed(4)}`);
+                // Auto-move card to REVIEW in the DB when agent finishes
+                updateIssueStatusInDb(workspacePath, issueNumber, 'review');
+                pushLine('status', `✓ Done — ${(run.elapsedMs / 1000).toFixed(1)}s | $${run.costUsd.toFixed(4)} | moved to REVIEW`);
                 ctx.logger.info(`dispatchAgent: run ${runId} completed for issue #${issueNumber}`);
             }
             catch (err) {
                 run.status = 'error';
                 run.errorMsg = String(err);
                 run.elapsedMs = Date.now() - run.startedAt;
-                pushLine('error', `Agent error: ${String(err)}`);
+                // Keep in inProgress with error badge — do not move column
+                pushLine('error', `✖ Error: ${String(err)}`);
                 ctx.logger.error(`dispatchAgent: run ${runId} error: ${String(err)}`);
             }
         })();
