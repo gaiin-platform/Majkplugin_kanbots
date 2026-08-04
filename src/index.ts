@@ -717,7 +717,7 @@ function writeWorkspaceState(state: WorkspaceState): void {
 
 const plugin = definePlugin('kanbots-board', 'KanBots Board', '1.0.0')
   .pluginRoot(path.join(__dirname, '..'))
-  .ui()
+  .ui({ appDir: 'dist' })
 
   // ── getStatus ─────────────────────────────────────────────────────────────
   .function('getStatus', {
@@ -2837,6 +2837,8 @@ const plugin = definePlugin('kanbots-board', 'KanBots Board', '1.0.0')
   ])
 
   // ── teammate instructions ─────────────────────────────────────────────────
+  // DIAGNOSTIC: temporarily disabled to test host plugin-kit runtime compatibility
+  /*
   .instructions(`You are a KanBots expert assistant embedded in MAJK. KanBots is a local-first kanban board that dispatches AI agents to work on tasks in parallel isolated git worktrees.
 
 All AI tasks are routed through MAJK's built-in providers API (ctx.majk.ai). The MAJK AI bridge
@@ -2874,6 +2876,7 @@ The MAJK AI bridge:
 - CLI shim: majk-claude (registered in PATH via plugin bin/)
 - KanBots must be configured to use 'majk-claude' as its AI provider command
 - All LLM calls go through ctx.majk.ai providers API — no external provider keys needed`)
+  */
 
   // ── lifecycle ─────────────────────────────────────────────────────────────
   .onReady(async (ctx: PluginContext, cleanup) => {

@@ -650,7 +650,7 @@ function writeWorkspaceState(state) {
 // ─── plugin definition ──────────────────────────────────────────────────────
 const plugin = (0, plugin_kit_1.definePlugin)('kanbots-board', 'KanBots Board', '1.0.0')
     .pluginRoot(path.join(__dirname, '..'))
-    .ui()
+    .ui({ appDir: 'dist' })
     // ── getStatus ─────────────────────────────────────────────────────────────
     .function('getStatus', {
     description: 'Check whether KanBots is running and return its URL, plus the active MAJK AI provider info',
@@ -2778,43 +2778,46 @@ const plugin = (0, plugin_kit_1.definePlugin)('kanbots-board', 'KanBots Board', 
     }
 ])
     // ── teammate instructions ─────────────────────────────────────────────────
+    // DIAGNOSTIC: temporarily disabled to test host plugin-kit runtime compatibility
+    /*
     .instructions(`You are a KanBots expert assistant embedded in MAJK. KanBots is a local-first kanban board that dispatches AI agents to work on tasks in parallel isolated git worktrees.
-
-All AI tasks are routed through MAJK's built-in providers API (ctx.majk.ai). The MAJK AI bridge
-(majk-claude shim) forwards agent LLM requests to whichever provider is configured in MAJK —
-no separate Claude/Codex subscription or external provider credentials are required.
-
-Your capabilities via the kanbots-mcp-server:
-- listIssues / getIssue / createIssue / updateIssue / archiveIssue / splitIssue
-- moveIssueStatus (backlog → todo → inProgress → review → done)
-- dispatchAgent / stopAgentRun / listAgentRuns
-- resolvePendingDecision / listPendingDecisions
-- listLearnings / pinLearning / deleteLearning / updateLearning
-- getPerformanceMetrics
-
-Plugin functions available:
-- getStatus       — check if KanBots is running + which MAJK provider/model is active
-- getProviders    — list all MAJK AI providers registered via ctx.majk.ai providers API
-- getBridgeInfo   — bridge port/token for debugging
-- getIssues       — read open issues from the workspace DB
-- createIssue / updateIssue / deleteIssue — manage issues directly from MAJK
-- getWorktrees    — list git worktrees with branch & status
-- getStats        — cost/run statistics
-
-When helping users:
-1. Use getStatus to verify KanBots is running and identify the active MAJK provider
-2. Use getProviders to show all available MAJK AI providers
-3. Use getBridgeInfo to check bridge port/token for debugging
-4. listIssues to show the current board state
-5. dispatchAgent to start an AI agent on a task
-6. Guide users through creating issues → dispatching → reviewing results
-
-The MAJK AI bridge:
-- Runs on a random port on 127.0.0.1
-- Config file: ~/.kanbots-majk-bridge.json
-- CLI shim: majk-claude (registered in PATH via plugin bin/)
-- KanBots must be configured to use 'majk-claude' as its AI provider command
-- All LLM calls go through ctx.majk.ai providers API — no external provider keys needed`)
+  
+  All AI tasks are routed through MAJK's built-in providers API (ctx.majk.ai). The MAJK AI bridge
+  (majk-claude shim) forwards agent LLM requests to whichever provider is configured in MAJK —
+  no separate Claude/Codex subscription or external provider credentials are required.
+  
+  Your capabilities via the kanbots-mcp-server:
+  - listIssues / getIssue / createIssue / updateIssue / archiveIssue / splitIssue
+  - moveIssueStatus (backlog → todo → inProgress → review → done)
+  - dispatchAgent / stopAgentRun / listAgentRuns
+  - resolvePendingDecision / listPendingDecisions
+  - listLearnings / pinLearning / deleteLearning / updateLearning
+  - getPerformanceMetrics
+  
+  Plugin functions available:
+  - getStatus       — check if KanBots is running + which MAJK provider/model is active
+  - getProviders    — list all MAJK AI providers registered via ctx.majk.ai providers API
+  - getBridgeInfo   — bridge port/token for debugging
+  - getIssues       — read open issues from the workspace DB
+  - createIssue / updateIssue / deleteIssue — manage issues directly from MAJK
+  - getWorktrees    — list git worktrees with branch & status
+  - getStats        — cost/run statistics
+  
+  When helping users:
+  1. Use getStatus to verify KanBots is running and identify the active MAJK provider
+  2. Use getProviders to show all available MAJK AI providers
+  3. Use getBridgeInfo to check bridge port/token for debugging
+  4. listIssues to show the current board state
+  5. dispatchAgent to start an AI agent on a task
+  6. Guide users through creating issues → dispatching → reviewing results
+  
+  The MAJK AI bridge:
+  - Runs on a random port on 127.0.0.1
+  - Config file: ~/.kanbots-majk-bridge.json
+  - CLI shim: majk-claude (registered in PATH via plugin bin/)
+  - KanBots must be configured to use 'majk-claude' as its AI provider command
+  - All LLM calls go through ctx.majk.ai providers API — no external provider keys needed`)
+    */
     // ── lifecycle ─────────────────────────────────────────────────────────────
     .onReady(async (ctx, cleanup) => {
     ctx.logger.info('KanBots Board plugin starting up…');
